@@ -130,19 +130,24 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   @override
   void initState() {
     super.initState();
-    _locateUser();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _locateUser();
+      }
+    });
   }
 
   Future<void> _locateUser() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return;
+      if (!serviceEnabled || !mounted) return;
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.denied ||
+      if (!mounted ||
+          permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         return;
       }
@@ -152,6 +157,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           accuracy: LocationAccuracy.high,
         ),
       );
+      if (!mounted) return;
+
       final userPoint = LatLng(pos.latitude, pos.longitude);
       setState(() {
         _currentLatLng = userPoint;
@@ -190,7 +197,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       ),
     );
 
-    if (result != null) {
+    if (result != null && mounted) {
       setState(() {
         if (isPickup) {
           _pickupText = result.isEmpty ? 'Vị trí hiện tại' : result;
@@ -226,7 +233,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       ),
     );
 
-    if (chosen != null) {
+    if (chosen != null && mounted) {
       setState(() {
         _vehicleType = chosen;
         _vehicleSub = chosen == 'Xe máy'
