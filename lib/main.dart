@@ -162,8 +162,8 @@ class LiveSyncService {
       if (res.statusCode == 200 && res.body != 'null') {
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
-            .whereType>()
-            .map(NearbyDriver.fromJson)
+         .where((v) => v is Map)
+         .map((v) => NearbyDriver.fromJson(Map<String, dynamic>.from(v as Map)))
             .where((d) => d.isOnline && d.phone.isNotEmpty)
             .toList();
       }
@@ -197,8 +197,8 @@ class LiveSyncService {
       if (res.statusCode == 200 && res.body != 'null') {
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
-            .whereType>()
-            .map(WavingPassenger.fromJson)
+         .where((v) => v is Map)
+         .map((v) => WavingPassenger.fromJson(Map<String, dynamic>.from(v as Map)))
             .where((p) => p.phone.isNotEmpty)
             .toList();
       }
