@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'utils/map_service.dart';
@@ -9,6 +12,10 @@ import 'widgets/contact_action_row.dart';
 
 /// ĐƠN GIÁ CHỦ APP ĐIỀU CHỈNH (đồng / 1 km)
 const int kPricePerKm = 8000;
+
+/// URL FIREBASE REALTIME DATABASE (0đ/tháng) - dán URL của anh vào để chạy 100% dữ liệu thật
+/// Ví dụ: 'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app'
+const String kFirebaseDatabaseUrl = '';
 
 class UserProfile {
   final String name;
@@ -42,6 +49,29 @@ class NearbyDriver {
     required this.location,
     required this.isOnline,
   });
+
+  factory NearbyDriver.fromJson(Map<String, dynamic> j) => NearbyDriver(
+        name: (j['name'] ?? 'Tài xế').toString(),
+        phone: (j['phone'] ?? '').toString(),
+        zalo: (j['zalo'] ?? j['phone'] ?? '').toString(),
+        facebook: (j['facebook'] ?? '').toString(),
+        location: LatLng(
+          ((j['lat'] ?? 10.3816) as num).toDouble(),
+          ((j['lng'] ?? 105.4356) as num).toDouble(),
+        ),
+        isOnline: j['isOnline'] == true,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'phone': phone,
+        'zalo': zalo,
+        'facebook': facebook,
+        'lat': location.latitude,
+        'lng': location.longitude,
+        'isOnline': isOnline,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      };
 }
 
 /// Khách hàng đang bật trạng thái "Vẫy xe" để tài xế thấy và gọi lại
@@ -51,6 +81,7 @@ class WavingPassenger {
   final String zalo;
   final String facebook;
   final String pickupAddress;
+  final String pickupNote;
   final String dropoffAddress;
   final int estimatedFare;
   final LatLng location;
@@ -61,10 +92,119 @@ class WavingPassenger {
     required this.zalo,
     required this.facebook,
     required this.pickupAddress,
+    this.pickupNote = '',
     required this.dropoffAddress,
     required this.estimatedFare,
     required this.location,
   });
+
+  factory WavingPassenger.fromJson(Map<String, dynamic> j) => WavingPassenger(
+        name: (j['name'] ?? 'Khách hàng').toString(),
+        phone: (j['phone'] ?? '').toString(),
+        zalo: (j['zalo'] ?? j['phone'] ?? '').toString(),
+        facebook: (j['facebook'] ?? '').toString(),
+        pickupAddress: (j['pickupAddress'] ?? '').toString(),
+        pickupNote: (j['pickupNote'] ?? '').toString(),
+        dropoffAddress: (j['dropoffAddress'] ?? '').toString(),
+        estimatedFare: ((j['estimatedFare'] ?? 0) as num).toInt(),
+        location: LatLng(
+          ((j['lat'] ?? 10.3816) as num).toDouble(),
+          ((j['lng'] ?? 105.4356) as num).toDouble(),
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'phone': phone,
+        'zalo': zalo,
+        'facebook': facebook,
+        'pickupAddress': pickupAddress,
+        'pickupNote': pickupNote,
+        'dropoffAddress': dropoffAddress,
+        'estimatedFare': estimatedFare,
+        'lat': location.latitude,
+        'lng': location.longitude,
+        'isWaving': true,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      };
+}
+
+class LiveSyncService {
+  static String get _base => kFirebaseDatabaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+  static bool get enabled => _base.isNotEmpty;
+
+  static String _safeKey(String phone) =>
+      phone.replaceAll(RegExp(r'[^0-9A-Za-z_-]'), '_');
+
+  static Future<void> publishDriver(NearbyDriver driver) async {
+    if (!enabled || driver.phone.isEmpty) return;
+    try {
+      final url = Uri.parse('$_base/drivers/${_safeKey(driver.phone)}.json');
+      await http
+          .put(url, body: jsonEncode(driver.toJson()))
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  static Future<void> removeDriver(String phone) async {
+    if (!enabled || phone.isEmpty) return;
+    try {
+      final url = Uri.parse('$_base/drivers/${_safeKey(phone)}.json');
+      await http.delete(url).timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  static Future<List<NearbyDriver>> fetchOnlineDrivers() async {
+    if (!enabled) return [];
+    try {
+      final url = Uri.parse('$_base/drivers.json');
+      final res = await http.get(url).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200 && res.body != 'null') {
+        final map = jsonDecode(res.body) as Map<String, dynamic>;
+        return map.values
+            .whereType>()
+            .map(NearbyDriver.fromJson)
+            .where((d) => d.isOnline && d.phone.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  static Future<void> publishWavingPassenger(WavingPassenger p) async {
+    if (!enabled || p.phone.isEmpty) return;
+    try {
+      final url = Uri.parse('$_base/passengers/${_safeKey(p.phone)}.json');
+      await http
+          .put(url, body: jsonEncode(p.toJson()))
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  static Future<void> removeWavingPassenger(String phone) async {
+    if (!enabled || phone.isEmpty) return;
+    try {
+      final url = Uri.parse('$_base/passengers/${_safeKey(phone)}.json');
+      await http.delete(url).timeout(const Duration(seconds: 6));
+    } catch (_) {}
+  }
+
+  static Future<List<WavingPassenger>> fetchWavingPassengers() async {
+    if (!enabled) return [];
+    try {
+      final url = Uri.parse('$_base/passengers.json');
+      final res = await http.get(url).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200 && res.body != 'null') {
+        final map = jsonDecode(res.body) as Map<String, dynamic>;
+        return map.values
+            .whereType>()
+            .map(WavingPassenger.fromJson)
+            .where((p) => p.phone.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
 }
 
 Future<void> main() async {
@@ -120,6 +260,9 @@ class _XeOmAppState extends State<XeOmApp> {
   }
 
   Future<void> _logout() async {
+    final currentPhone = _profile?.phone ?? '';
+    await LiveSyncService.removeDriver(currentPhone);
+    await LiveSyncService.removeWavingPassenger(currentPhone);
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     if (mounted) {
@@ -391,6 +534,7 @@ class _HomeBookingTab extends StatefulWidget {
 
 class _HomeBookingTabState extends State<_HomeBookingTab> {
   final MapController _mapController = MapController();
+  final TextEditingController _pickupNoteCtrl = TextEditingController();
 
   LatLng _pickupLatLng = const LatLng(10.3816, 105.4356);
   LatLng? _dropoffLatLng;
@@ -408,8 +552,9 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   // Trạng thái dành cho Tài xế: đang bật nhận chuyến
   bool _driverOnline = true;
 
-  late List<NearbyDriver> _onlineDrivers;
-  late List<WavingPassenger> _wavingPassengers;
+  List<NearbyDriver> _onlineDrivers = [];
+  List<WavingPassenger> _wavingPassengers = [];
+  Timer? _syncTimer;
 
   // AdMob Banner Test ID chính thức của Google - đổi sang ID thật khi lên store
   static const String _testBannerAdUnitId =
@@ -422,16 +567,19 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   @override
   void initState() {
     super.initState();
-    _initSampleData(_pickupLatLng);
+    if (!LiveSyncService.enabled) {
+      _initSampleData(_pickupLatLng);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _locateUser();
         _loadBannerAd();
+        _startLiveSync();
       }
     });
   }
 
-  /// Dữ liệu mẫu để test ngay cả 2 luồng (sau này nối Firebase/server thay vào đây)
+  /// Dữ liệu mẫu chỉ dùng khi chưa cấu hình Firebase Database URL
   void _initSampleData(LatLng center) {
     _onlineDrivers = [
       NearbyDriver(
@@ -459,6 +607,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         zalo: '0987654321',
         facebook: '',
         pickupAddress: 'Gần chợ Vĩnh Tuy',
+        pickupNote: 'Kế sạp trái cây đầu đường',
         dropoffAddress: 'Ngã ba cầu',
         estimatedFare: 24000,
         location: LatLng(center.latitude + 0.0021, center.longitude - 0.0012),
@@ -469,11 +618,69 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         zalo: '0977112233',
         facebook: '',
         pickupAddress: 'Đầu lộ nhỏ gần trạm y tế',
+        pickupNote: 'Nhà có mái tôn xanh',
         dropoffAddress: 'Chưa nhập điểm đến (trao đổi qua ĐT)',
         estimatedFare: 0,
         location: LatLng(center.latitude - 0.0015, center.longitude - 0.0020),
       ),
     ];
+  }
+
+  void _startLiveSync() {
+    _syncTimer?.cancel();
+    _syncOnce();
+    _syncTimer = Timer.periodic(const Duration(seconds: 6), (_) => _syncOnce());
+  }
+
+  Future<void> _syncOnce() async {
+    if (!mounted) return;
+    if (!LiveSyncService.enabled) return;
+
+    if (_isDriverMode) {
+      if (_driverOnline) {
+        await LiveSyncService.publishDriver(
+          NearbyDriver(
+            name: widget.userProfile.name,
+            phone: widget.userProfile.phone,
+            zalo: widget.userProfile.zalo,
+            facebook: widget.userProfile.facebook,
+            location: _pickupLatLng,
+            isOnline: true,
+          ),
+        );
+      } else {
+        await LiveSyncService.removeDriver(widget.userProfile.phone);
+      }
+      final passengers = await LiveSyncService.fetchWavingPassengers();
+      if (mounted) {
+        setState(() => _wavingPassengers = passengers);
+      }
+    } else {
+      if (_isWaving) {
+        await _publishCurrentWave();
+      }
+      final drivers = await LiveSyncService.fetchOnlineDrivers();
+      if (mounted) {
+        setState(() => _onlineDrivers = drivers);
+      }
+    }
+  }
+
+  Future<void> _publishCurrentWave() async {
+    await LiveSyncService.publishWavingPassenger(
+      WavingPassenger(
+        name: widget.userProfile.name,
+        phone: widget.userProfile.phone,
+        zalo: widget.userProfile.zalo,
+        facebook: widget.userProfile.facebook,
+        pickupAddress: _pickupText,
+        pickupNote: _pickupNoteCtrl.text.trim(),
+        dropoffAddress:
+            _dropoffText.isEmpty ? 'Trao đổi trực tiếp qua ĐT' : _dropoffText,
+        estimatedFare: _estimatedFare,
+        location: _pickupLatLng,
+      ),
+    );
   }
 
   double _metersBetween(LatLng a, LatLng b) {
@@ -513,6 +720,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
 
   @override
   void dispose() {
+    _syncTimer?.cancel();
+    _pickupNoteCtrl.dispose();
     _bannerAd?.dispose();
     super.dispose();
   }
@@ -543,7 +752,9 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       final point = LatLng(pos.latitude, pos.longitude);
       setState(() {
         _pickupLatLng = point;
-        _initSampleData(point);
+        if (!LiveSyncService.enabled) {
+          _initSampleData(point);
+        }
       });
       _mapController.move(point, 15.5);
 
@@ -554,6 +765,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       if (!_isDriverMode && _dropoffLatLng != null) {
         _recalculateFare();
       }
+      _syncOnce();
     } catch (_) {
       if (mounted) setState(() => _pickupText = 'Không lấy được GPS');
     }
@@ -731,8 +943,25 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
             ),
             const SizedBox(height: 12),
             Text('Điểm đón: ${passenger.pickupAddress}'),
-            Text('Điểm đến: ${passenger.dropoffAddress}'),
-            Text('SĐT khách: ${passenger.phone}'),
+            if (passenger.pickupNote.trim().isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Ghi chú điểm đón: ${passenger.pickupNote}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1565C0),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Điểm đến: ${passenger.dropoffAddress}'),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('SĐT khách: ${passenger.phone}'),
+            ),
             if (passenger.estimatedFare > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -761,18 +990,43 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     );
   }
 
-  void _toggleWave() {
-    setState(() => _isWaving = !_isWaving);
+  Future<void> _toggleWave() async {
+    final nextState = !_isWaving;
+    setState(() => _isWaving = nextState);
+    if (nextState) {
+      await _publishCurrentWave();
+    } else {
+      await LiveSyncService.removeWavingPassenger(widget.userProfile.phone);
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          _isWaving
+          nextState
               ? 'Đã bật VẪY XE! Tài xế gần bạn sẽ thấy và gọi lại ngay.'
               : 'Đã hủy trạng thái vẫy xe.',
         ),
-        backgroundColor: _isWaving ? Colors.green.shade700 : Colors.grey.shade800,
+        backgroundColor: nextState ? Colors.green.shade700 : Colors.grey.shade800,
       ),
     );
+  }
+
+  Future<void> _toggleDriverOnline(bool val) async {
+    setState(() => _driverOnline = val);
+    if (val) {
+      await LiveSyncService.publishDriver(
+        NearbyDriver(
+          name: widget.userProfile.name,
+          phone: widget.userProfile.phone,
+          zalo: widget.userProfile.zalo,
+          facebook: widget.userProfile.facebook,
+          location: _pickupLatLng,
+          isOnline: true,
+        ),
+      );
+    } else {
+      await LiveSyncService.removeDriver(widget.userProfile.phone);
+    }
   }
 
   @override
@@ -870,74 +1124,78 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
 
                         // LUỒNG KHÁCH: Hiện icon xe máy của TÀI XẾ GẦN ĐÓ (bấm vào để xem & gọi)
                         if (!_isDriverMode)
-                          ..._onlineDrivers.map(
-                            (driver) => Marker(
-                              point: driver.location,
-                              width: 48,
-                              height: 48,
-                              child: GestureDetector(
-                                onTap: () => _showDriverDetailSheet(driver),
-                                child: Container(
-                                  padding: const EdgeInsets.all(6),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF57C00),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 2.5,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Colors.black26,
-                                        blurRadius: 5,
+                          ..._onlineDrivers
+                              .where((d) => d.phone != widget.userProfile.phone)
+                              .map(
+                                (driver) => Marker(
+                                  point: driver.location,
+                                  width: 48,
+                                  height: 48,
+                                  child: GestureDetector(
+                                    onTap: () => _showDriverDetailSheet(driver),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(6),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF57C00),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2.5,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Colors.black26,
+                                            blurRadius: 5,
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.two_wheeler,
-                                    color: Colors.white,
-                                    size: 22,
+                                      child: const Icon(
+                                        Icons.two_wheeler,
+                                        color: Colors.white,
+                                        size: 22,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
 
                         // LUỒNG TÀI XẾ: Hiện icon người vẫy xe của KHÁCH ĐANG VẪY (bấm vào để gọi khách)
                         if (_isDriverMode && _driverOnline)
-                          ..._wavingPassengers.map(
-                            (passenger) => Marker(
-                              point: passenger.location,
-                              width: 52,
-                              height: 52,
-                              child: GestureDetector(
-                                onTap: () =>
-                                    _showPassengerDetailSheet(passenger),
-                                child: Container(
-                                  padding: const EdgeInsets.all(7),
-                                  decoration: BoxDecoration(
-                                    color: Colors.green.shade600,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 2.5,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Colors.black26,
-                                        blurRadius: 5,
+                          ..._wavingPassengers
+                              .where((p) => p.phone != widget.userProfile.phone)
+                              .map(
+                                (passenger) => Marker(
+                                  point: passenger.location,
+                                  width: 52,
+                                  height: 52,
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        _showPassengerDetailSheet(passenger),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(7),
+                                      decoration: BoxDecoration(
+                                        color: Colors.green.shade600,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2.5,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Colors.black26,
+                                            blurRadius: 5,
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.front_hand,
-                                    color: Colors.white,
-                                    size: 22,
+                                      child: const Icon(
+                                        Icons.front_hand,
+                                        color: Colors.white,
+                                        size: 22,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ),
                       ],
                     ),
                   ],
@@ -1034,7 +1292,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
               Switch(
                 value: _driverOnline,
                 activeColor: Colors.green,
-                onChanged: (val) => setState(() => _driverOnline = val),
+                onChanged: _toggleDriverOnline,
               ),
             ],
           ),
@@ -1059,7 +1317,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
-                  'Đón: ${p.pickupAddress} • ${_metersBetween(_pickupLatLng, p.location).round()} m',
+                  'Đón: ${p.pickupAddress}${p.pickupNote.isNotEmpty ? " (${p.pickupNote})" : ""} • ${_metersBetween(_pickupLatLng, p.location).round()} m',
                 ),
                 trailing: const Icon(Icons.phone, color: Color(0xFFF57C00)),
                 onTap: () => _showPassengerDetailSheet(p),
@@ -1092,7 +1350,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           InkWell(
             onTap: () => _openPlaceSearch(isPickup: true),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
                   const Icon(Icons.location_on, color: Colors.green, size: 28),
@@ -1125,11 +1383,33 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
               ),
             ),
           ),
+
+          // Ô ghi chú mờ dưới vị trí đón: không bắt buộc nhập
+          Padding(
+            padding: const EdgeInsets.only(left: 40, right: 4, top: 2, bottom: 4),
+            child: TextField(
+              controller: _pickupNoteCtrl,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Gần quán / nhà / cổng... (không bắt buộc)',
+                hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+              ),
+            ),
+          ),
+
           const Divider(height: 12),
           InkWell(
             onTap: () => _openPlaceSearch(isPickup: false),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: [
                   const Icon(
@@ -1396,7 +1676,7 @@ class _AccountTab extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: onLogout,
             icon: const Icon(Icons.logout),
-            label: const Text('Đăng xuất / Đổi số điện thoại'),
+            label: const Text('Đăng xuất / Xóa dữ liệu'),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade600,
               foregroundColor: Colors.white,
