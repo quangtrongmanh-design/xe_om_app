@@ -44,6 +44,29 @@ class NearbyDriver {
   });
 }
 
+/// Khách hàng đang bật trạng thái "Vẫy xe" để tài xế thấy và gọi lại
+class WavingPassenger {
+  final String name;
+  final String phone;
+  final String zalo;
+  final String facebook;
+  final String pickupAddress;
+  final String dropoffAddress;
+  final int estimatedFare;
+  final LatLng location;
+
+  WavingPassenger({
+    required this.name,
+    required this.phone,
+    required this.zalo,
+    required this.facebook,
+    required this.pickupAddress,
+    required this.dropoffAddress,
+    required this.estimatedFare,
+    required this.location,
+  });
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await MobileAds.instance.initialize();
@@ -206,7 +229,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Số điện thoại / Zalo / Facebook này dùng làm thông tin liên hệ của bạn khi đặt xe.',
+              'Chọn đúng vai trò Khách hàng hoặc Tài xế để app hiển thị đúng bản đồ.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
             ),
@@ -224,7 +247,7 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
               decoration: const InputDecoration(
-                labelText: 'Số điện thoại gọi đi *',
+                labelText: 'Số điện thoại *',
                 prefixIcon: Icon(Icons.phone),
                 border: OutlineInputBorder(),
               ),
@@ -252,7 +275,12 @@ class _LoginScreenState extends State<LoginScreen> {
             SwitchListTile(
               value: _isDriver,
               onChanged: (val) => setState(() => _isDriver = val),
-              title: const Text('Tôi là Tài xế (bật nhận chuyến)'),
+              title: const Text('Tôi là Tài xế (xem khách đang vẫy)'),
+              subtitle: Text(
+                _isDriver
+                    ? 'Đang chọn: Giao diện Tài xế nhận khách'
+                    : 'Đang chọn: Giao diện Khách hàng tìm/vẫy xe',
+              ),
               activeColor: const Color(0xFFF57C00),
               contentPadding: EdgeInsets.zero,
             ),
@@ -306,7 +334,7 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
       _HomeBookingTab(userProfile: widget.profile),
       const _CenterInfoTab(
         title: 'Chuyến đi',
-        subtitle: 'Lịch sử các chuyến đi bạn đã đặt.',
+        subtitle: 'Lịch sử các chuyến đi gần đây.',
         icon: Icons.history,
       ),
       _AccountTab(
@@ -327,18 +355,21 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
         unselectedItemColor: Colors.grey.shade600,
         selectedFontSize: 12,
         unselectedFontSize: 12,
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home),
-            label: 'Trang chủ',
+            icon: Icon(widget.profile.isDriver
+                ? Icons.two_wheeler
+                : Icons.home_outlined),
+            activeIcon: Icon(
+                widget.profile.isDriver ? Icons.two_wheeler : Icons.home),
+            label: widget.profile.isDriver ? 'Nhận khách' : 'Trang chủ',
           ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(
             icon: Icon(Icons.access_time),
             activeIcon: Icon(Icons.access_time_filled),
             label: 'Chuyến đi',
           ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(
             icon: Icon(Icons.person_outline),
             activeIcon: Icon(Icons.person),
             label: 'Tài khoản',
@@ -371,8 +402,14 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   int _estimatedFare = 0;
   bool _isCalculating = false;
 
-  // Danh sách tài xế đang bật app trong khu vực (mẫu test, sau nối server thay trực tiếp)
+  // Trạng thái dành cho Khách: đang vẫy xe chờ tài xế gọi lại
+  bool _isWaving = false;
+
+  // Trạng thái dành cho Tài xế: đang bật nhận chuyến
+  bool _driverOnline = true;
+
   late List<NearbyDriver> _onlineDrivers;
+  late List<WavingPassenger> _wavingPassengers;
 
   // AdMob Banner Test ID chính thức của Google - đổi sang ID thật khi lên store
   static const String _testBannerAdUnitId =
@@ -380,10 +417,12 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   BannerAd? _bannerAd;
   bool _isBannerLoaded = false;
 
+  bool get _isDriverMode => widget.userProfile.isDriver;
+
   @override
   void initState() {
     super.initState();
-    _initSampleDrivers(_pickupLatLng);
+    _initSampleData(_pickupLatLng);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _locateUser();
@@ -392,10 +431,11 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     });
   }
 
-  void _initSampleDrivers(LatLng center) {
+  /// Dữ liệu mẫu để test ngay cả 2 luồng (sau này nối Firebase/server thay vào đây)
+  void _initSampleData(LatLng center) {
     _onlineDrivers = [
       NearbyDriver(
-        name: 'Tài xế Minh (đang online)',
+        name: 'Tài xế Minh',
         phone: '0901234567',
         zalo: '0901234567',
         facebook: 'zalo.me',
@@ -403,7 +443,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         isOnline: true,
       ),
       NearbyDriver(
-        name: 'Tài xế Hùng (đang online)',
+        name: 'Tài xế Hùng',
         phone: '0912345678',
         zalo: '0912345678',
         facebook: 'zalo.me',
@@ -411,18 +451,34 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         isOnline: true,
       ),
     ];
+
+    _wavingPassengers = [
+      WavingPassenger(
+        name: 'Chị Lan (đang vẫy xe)',
+        phone: '0987654321',
+        zalo: '0987654321',
+        facebook: '',
+        pickupAddress: 'Gần chợ Vĩnh Tuy',
+        dropoffAddress: 'Ngã ba cầu',
+        estimatedFare: 24000,
+        location: LatLng(center.latitude + 0.0021, center.longitude - 0.0012),
+      ),
+      WavingPassenger(
+        name: 'Chú Ba (đang vẫy xe)',
+        phone: '0977112233',
+        zalo: '0977112233',
+        facebook: '',
+        pickupAddress: 'Đầu lộ nhỏ gần trạm y tế',
+        dropoffAddress: 'Chưa nhập điểm đến (trao đổi qua ĐT)',
+        estimatedFare: 0,
+        location: LatLng(center.latitude - 0.0015, center.longitude - 0.0020),
+      ),
+    ];
   }
 
-  NearbyDriver? _findNearestOnlineDriver() {
-    final active = _onlineDrivers.where((d) => d.isOnline).toList();
-    if (active.isEmpty) return null;
-    const distance = Distance();
-    active.sort((a, b) {
-      final da = distance.as(LengthUnit.Meter, _pickupLatLng, a.location);
-      final db = distance.as(LengthUnit.Meter, _pickupLatLng, b.location);
-      return da.compareTo(db);
-    });
-    return active.first;
+  double _metersBetween(LatLng a, LatLng b) {
+    const d = Distance();
+    return d.as(LengthUnit.Meter, a, b);
   }
 
   void _loadBannerAd() {
@@ -487,7 +543,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       final point = LatLng(pos.latitude, pos.longitude);
       setState(() {
         _pickupLatLng = point;
-        _initSampleDrivers(point);
+        _initSampleData(point);
       });
       _mapController.move(point, 15.5);
 
@@ -495,7 +551,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       if (mounted) {
         setState(() => _pickupText = addr);
       }
-      if (_dropoffLatLng != null) {
+      if (!_isDriverMode && _dropoffLatLng != null) {
         _recalculateFare();
       }
     } catch (_) {
@@ -557,11 +613,11 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     }
   }
 
-  void _showBookingSheet() {
-    final driver = _findNearestOnlineDriver();
+  /// Khách bấm vào icon xe máy của TÀI XẾ GẦN ĐÓ trên bản đồ
+  void _showDriverDetailSheet(NearbyDriver driver) {
+    final distMeters = _metersBetween(_pickupLatLng, driver.location).round();
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -571,50 +627,150 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Xác nhận đặt xe (0đ hoa hồng)',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Color(0xFFF57C00),
+                  child: Icon(Icons.two_wheeler, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        driver.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Cách bạn khoảng $distMeters m • Đang bật app',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.green.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Khách đặt: ${widget.userProfile.name} (${widget.userProfile.phone})',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            const SizedBox(height: 12),
+            Text('SĐT tài xế: ${driver.phone}'),
+            if (_distanceKm > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Chuyến của bạn: ${_distanceKm.toStringAsFixed(2)} km • Dự kiến ${_formatVnd(_estimatedFare)}',
+                  style: const TextStyle(
+                    color: Color(0xFFE65100),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 14),
+            ContactActionRow(
+              phone: driver.phone,
+              zalo: driver.zalo,
+              facebook: driver.facebook,
             ),
-            const SizedBox(height: 4),
-            Text('Đón: $_pickupText'),
-            Text(
-              'Đến: ${_dropoffText.isEmpty ? "Chưa chọn điểm đến" : _dropoffText}',
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _distanceKm > 0
-                  ? 'Quãng đường: ${_distanceKm.toStringAsFixed(2)} km • Đơn giá: ${_formatVnd(kPricePerKm)}/km • Tổng: ${_formatVnd(_estimatedFare)}'
-                  : 'Đơn giá hiện tại: ${_formatVnd(kPricePerKm)}/km (hãy chọn điểm đến để tính tiền)',
-              style: const TextStyle(
-                color: Color(0xFFE65100),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const Divider(height: 20),
-            if (driver != null) ...[
-              Text(
-                'Tài xế gần nhất đang bật app: ${driver.name}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text('SĐT/Zalo tài xế nhận cuộc gọi: ${driver.phone}'),
-              const SizedBox(height: 12),
-              ContactActionRow(
-                phone: driver.phone,
-                zalo: driver.zalo,
-                facebook: driver.facebook,
-              ),
-            ] else
-              const Text(
-                'Hiện chưa có tài xế nào bật app quanh khu vực của bạn.',
-                style: TextStyle(color: Colors.red),
-              ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Tài xế bấm vào icon KHÁCH ĐANG VẪY trên bản đồ
+  void _showPassengerDetailSheet(WavingPassenger passenger) {
+    final distMeters =
+        _metersBetween(_pickupLatLng, passenger.location).round();
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Colors.green,
+                  child: Icon(Icons.front_hand, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        passenger.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Cách bạn khoảng $distMeters m',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.green.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('Điểm đón: ${passenger.pickupAddress}'),
+            Text('Điểm đến: ${passenger.dropoffAddress}'),
+            Text('SĐT khách: ${passenger.phone}'),
+            if (passenger.estimatedFare > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'Giá dự kiến: ${_formatVnd(passenger.estimatedFare)}',
+                  style: const TextStyle(
+                    color: Color(0xFFE65100),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 14),
+            const Text(
+              'Bấm gọi lại để xác nhận đón khách:',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            ContactActionRow(
+              phone: passenger.phone,
+              zalo: passenger.zalo,
+              facebook: passenger.facebook,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _toggleWave() {
+    setState(() => _isWaving = !_isWaving);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isWaving
+              ? 'Đã bật VẪY XE! Tài xế gần bạn sẽ thấy và gọi lại ngay.'
+              : 'Đã hủy trạng thái vẫy xe.',
+        ),
+        backgroundColor: _isWaving ? Colors.green.shade700 : Colors.grey.shade800,
       ),
     );
   }
@@ -623,7 +779,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Thanh tiêu đề cam phía trên: đã bỏ dấu 3 gạch, góc phải là xe máy chở khách màu trắng
+        // Thanh tiêu đề cam phía trên
         Container(
           color: const Color(0xFFF57C00),
           child: SafeArea(
@@ -634,11 +790,11 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const SizedBox(width: 40),
-                  const Text(
-                    'Xe Ôm',
-                    style: TextStyle(
+                  Text(
+                    _isDriverMode ? 'Xe Ôm • Tài xế' : 'Xe Ôm',
+                    style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 23,
+                      fontSize: 22,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -669,7 +825,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.vip.xeom',
                     ),
-                    if (_routePoints.isNotEmpty)
+                    if (!_isDriverMode && _routePoints.isNotEmpty)
                       PolylineLayer(
                         polylines: [
                           Polyline(
@@ -681,17 +837,26 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                       ),
                     MarkerLayer(
                       markers: [
+                        // Vị trí của chính người đang mở app
                         Marker(
                           point: _pickupLatLng,
-                          width: 40,
-                          height: 40,
-                          child: const Icon(
-                            Icons.location_on,
-                            color: Colors.green,
+                          width: 48,
+                          height: 48,
+                          child: Icon(
+                            _isDriverMode
+                                ? Icons.navigation
+                                : (_isWaving
+                                    ? Icons.front_hand
+                                    : Icons.location_on),
+                            color: _isDriverMode
+                                ? const Color(0xFF1565C0)
+                                : (_isWaving
+                                    ? Colors.blue.shade700
+                                    : Colors.green),
                             size: 38,
                           ),
                         ),
-                        if (_dropoffLatLng != null)
+                        if (!_isDriverMode && _dropoffLatLng != null)
                           Marker(
                             point: _dropoffLatLng!,
                             width: 40,
@@ -702,25 +867,77 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                               size: 38,
                             ),
                           ),
-                        ..._onlineDrivers.map(
-                          (driver) => Marker(
-                            point: driver.location,
-                            width: 40,
-                            height: 40,
-                            child: Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF57C00),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.two_wheeler,
-                                color: Colors.white,
-                                size: 20,
+
+                        // LUỒNG KHÁCH: Hiện icon xe máy của TÀI XẾ GẦN ĐÓ (bấm vào để xem & gọi)
+                        if (!_isDriverMode)
+                          ..._onlineDrivers.map(
+                            (driver) => Marker(
+                              point: driver.location,
+                              width: 48,
+                              height: 48,
+                              child: GestureDetector(
+                                onTap: () => _showDriverDetailSheet(driver),
+                                child: Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF57C00),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2.5,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Colors.black26,
+                                        blurRadius: 5,
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.two_wheeler,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
+
+                        // LUỒNG TÀI XẾ: Hiện icon người vẫy xe của KHÁCH ĐANG VẪY (bấm vào để gọi khách)
+                        if (_isDriverMode && _driverOnline)
+                          ..._wavingPassengers.map(
+                            (passenger) => Marker(
+                              point: passenger.location,
+                              width: 52,
+                              height: 52,
+                              child: GestureDetector(
+                                onTap: () =>
+                                    _showPassengerDetailSheet(passenger),
+                                child: Container(
+                                  padding: const EdgeInsets.all(7),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.shade600,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2.5,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Colors.black26,
+                                        blurRadius: 5,
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.front_hand,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ],
@@ -750,6 +967,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                 ),
               ),
 
+              // Bảng điều khiển phía dưới khác nhau rõ rệt theo vai trò
               Align(
                 alignment: Alignment.bottomCenter,
                 child: SingleChildScrollView(
@@ -757,190 +975,10 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.12),
-                              blurRadius: 12,
-                              offset: const Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            InkWell(
-                              onTap: () => _openPlaceSearch(isPickup: true),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.location_on,
-                                      color: Colors.green,
-                                      size: 28,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Điểm đón',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey.shade600,
-                                            ),
-                                          ),
-                                          Text(
-                                            _pickupText,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.search,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const Divider(height: 12),
-                            InkWell(
-                              onTap: () => _openPlaceSearch(isPickup: false),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.location_on,
-                                      color: Colors.redAccent,
-                                      size: 28,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            'Điểm đến',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey.shade600,
-                                            ),
-                                          ),
-                                          Text(
-                                            _dropoffText.isEmpty
-                                                ? 'Bạn muốn đi đâu?'
-                                                : _dropoffText,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: _dropoffText.isEmpty
-                                                  ? FontWeight.normal
-                                                  : FontWeight.w600,
-                                              color: _dropoffText.isEmpty
-                                                  ? Colors.grey.shade500
-                                                  : Colors.black87,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.search,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Giá dự kiến (${_formatVnd(kPricePerKm)}/km)',
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
-                                    if (_distanceKm > 0)
-                                      Text(
-                                        'Khoảng cách: ${_distanceKm.toStringAsFixed(2)} km',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey.shade700,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                _isCalculating
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : Text(
-                                        _estimatedFare > 0
-                                            ? _formatVnd(_estimatedFare)
-                                            : 'Chọn điểm đến',
-                                        style: const TextStyle(
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFFFF5722),
-                                        ),
-                                      ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 50,
-                              child: ElevatedButton.icon(
-                                onPressed: _showBookingSheet,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFFFF7A00),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                icon: const Icon(Icons.two_wheeler, size: 26),
-                                label: const Text(
-                                  'ĐẶT XE NGAY',
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      if (_isDriverMode)
+                        _buildDriverPanel()
+                      else
+                        _buildPassengerPanel(),
                       if (_isBannerLoaded && _bannerAd != null)
                         Container(
                           margin: const EdgeInsets.only(top: 6),
@@ -956,6 +994,242 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Panel dưới cho LUỒNG TÀI XẾ
+  Widget _buildDriverPanel() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.front_hand, color: Colors.green, size: 24),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _driverOnline
+                      ? 'Đang bật nhận khách • Có ${_wavingPassengers.length} khách đang vẫy'
+                      : 'Bạn đang tắt nhận khách',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Switch(
+                value: _driverOnline,
+                activeColor: Colors.green,
+                onChanged: (val) => setState(() => _driverOnline = val),
+              ),
+            ],
+          ),
+          const Divider(height: 12),
+          Text(
+            'Chạm vào biểu tượng bàn tay màu xanh trên bản đồ để xem vị trí và gọi lại cho khách.',
+            style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 8),
+          if (_driverOnline)
+            ..._wavingPassengers.map(
+              (p) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  radius: 16,
+                  backgroundColor: Colors.green,
+                  child: Icon(Icons.front_hand, color: Colors.white, size: 16),
+                ),
+                title: Text(
+                  p.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Đón: ${p.pickupAddress} • ${_metersBetween(_pickupLatLng, p.location).round()} m',
+                ),
+                trailing: const Icon(Icons.phone, color: Color(0xFFF57C00)),
+                onTap: () => _showPassengerDetailSheet(p),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Panel dưới cho LUỒNG KHÁCH HÀNG
+  Widget _buildPassengerPanel() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => _openPlaceSearch(isPickup: true),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.location_on, color: Colors.green, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Điểm đón',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        Text(
+                          _pickupText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.search, color: Colors.grey.shade600),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 12),
+          InkWell(
+            onTap: () => _openPlaceSearch(isPickup: false),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on,
+                    color: Colors.redAccent,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Điểm đến (có thể bỏ trống nếu chỉ vẫy xe)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                        Text(
+                          _dropoffText.isEmpty
+                              ? 'Bạn muốn đi đâu?'
+                              : _dropoffText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: _dropoffText.isEmpty
+                                ? FontWeight.normal
+                                : FontWeight.w600,
+                            color: _dropoffText.isEmpty
+                                ? Colors.grey.shade500
+                                : Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.search, color: Colors.grey.shade600),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Giá dự kiến (${_formatVnd(kPricePerKm)}/km)',
+                style: const TextStyle(fontSize: 13),
+              ),
+              _isCalculating
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(
+                      _estimatedFare > 0
+                          ? _formatVnd(_estimatedFare)
+                          : 'Bấm vẫy hoặc chọn điểm đến',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFFFF5722),
+                      ),
+                    ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _toggleWave,
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    _isWaving ? Colors.green.shade700 : const Color(0xFFFF7A00),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: Icon(
+                _isWaving ? Icons.check_circle : Icons.front_hand,
+                size: 24,
+              ),
+              label: Text(
+                _isWaving
+                    ? 'ĐANG VẪY XE (CHỜ TÀI XẾ GỌI)'
+                    : 'VẪY XE NGAY (TÀI XẾ SẼ GỌI)',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1083,18 +1357,39 @@ class _AccountTab extends StatelessWidget {
         children: [
           Card(
             child: ListTile(
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFF57C00),
-                child: Icon(Icons.person, color: Colors.white),
+              leading: CircleAvatar(
+                backgroundColor: profile.isDriver
+                    ? Colors.green
+                    : const Color(0xFFF57C00),
+                child: Icon(
+                  profile.isDriver ? Icons.two_wheeler : Icons.person,
+                  color: Colors.white,
+                ),
               ),
               title: Text(
                 profile.name,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle: Text(
-                'SĐT: ${profile.phone}\nZalo: ${profile.zalo}\nFacebook: ${profile.facebook.isEmpty ? "Chưa nhập" : profile.facebook}\nVai trò: ${profile.isDriver ? "Tài xế (đang bật app)" : "Khách hàng"}',
+                'SĐT: ${profile.phone}\nZalo: ${profile.zalo}\nVai trò: ${profile.isDriver ? "Tài xế (xem khách đang vẫy)" : "Khách hàng (tìm & vẫy xe)"}',
               ),
               isThreeLine: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            value: profile.isDriver,
+            activeColor: Colors.green,
+            title: const Text('Chuyển nhanh sang chế độ Tài xế'),
+            subtitle: const Text('Bật để xem khách đang vẫy quanh bạn'),
+            onChanged: (val) => onUpdateProfile(
+              UserProfile(
+                name: profile.name,
+                phone: profile.phone,
+                zalo: profile.zalo,
+                facebook: profile.facebook,
+                isDriver: val,
+              ),
             ),
           ),
           const SizedBox(height: 12),
