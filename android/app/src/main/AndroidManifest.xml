@@ -17,7 +17,7 @@
     <application
         android:label="Xe Om"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/ic_launcher_vec">
         <activity
             android:name=".MainActivity"
             android:exported="true"
