@@ -13,8 +13,8 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-gradle.projectsEvaluated {
-    rootProject.allprojects { project ->
+subprojects { project ->
+    project.beforeEvaluate {
         if (project.hasProperty("android")) {
             try {
                 if (project.android.compileSdkVersion == null) {
