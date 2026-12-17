@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:latlong2/latlong.dart';
 import 'utils/contact_helper.dart';
 import 'widgets/contact_action_row.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await MobileAds.instance.initialize();
   runApp(const XeOmApp());
 }
 
@@ -127,14 +130,58 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   final String _sampleZalo = '0819914199';
   final String _sampleFacebook = 'zalo.me';
 
+  // AdMob Banner Test ID chính thức của Google - đổi sang ID thật khi lên store
+  static const String _testBannerAdUnitId =
+      'ca-app-pub-3940256099942544/6300978111';
+
+  BannerAd? _bannerAd;
+  bool _isBannerLoaded = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _locateUser();
+        _loadBannerAd();
       }
     });
+  }
+
+  void _loadBannerAd() {
+    final banner = BannerAd(
+      adUnitId: _testBannerAdUnitId,
+      size: AdSize.banner,
+      request: const AdRequest(),
+      listener: BannerAdListener(
+        onAdLoaded: (ad) {
+          if (!mounted) {
+            ad.dispose();
+            return;
+          }
+          setState(() {
+            _bannerAd = ad as BannerAd;
+            _isBannerLoaded = true;
+          });
+        },
+        onAdFailedToLoad: (ad, error) {
+          ad.dispose();
+          if (mounted) {
+            setState(() {
+              _bannerAd = null;
+              _isBannerLoaded = false;
+            });
+          }
+        },
+      ),
+    );
+    banner.load();
+  }
+
+  @override
+  void dispose() {
+    _bannerAd?.dispose();
+    super.dispose();
   }
 
   Future<void> _locateUser() async {
@@ -756,6 +803,15 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                           ),
                         ),
                       ),
+
+                      // Banner quảng cáo AdMob (chỉ hiện khi load thành công)
+                      if (_isBannerLoaded && _bannerAd != null)
+                        Container(
+                          margin: const EdgeInsets.only(top: 4),
+                          width: _bannerAd!.size.width.toDouble(),
+                          height: _bannerAd!.size.height.toDouble(),
+                          child: AdWidget(ad: _bannerAd!),
+                        ),
                     ],
                   ),
                 ),
