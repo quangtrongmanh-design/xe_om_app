@@ -13,14 +13,15 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-subprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty("android")) {
-            project.android {
-                if (compileSdkVersion == null) {
-                    compileSdkVersion 36
-                }
-            }
+subprojects { project ->
+    project.plugins.withId("com.android.library") {
+        if (project.android.compileSdkVersion == null) {
+            project.android.compileSdkVersion 36
+        }
+    }
+    project.plugins.withId("com.android.application") {
+        if (project.android.compileSdkVersion == null) {
+            project.android.compileSdkVersion 36
         }
     }
 }
