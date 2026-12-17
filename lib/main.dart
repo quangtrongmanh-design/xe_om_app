@@ -15,7 +15,7 @@ const int kPricePerKm = 8000;
 
 /// URL FIREBASE REALTIME DATABASE (0đ/tháng) - dán URL của anh vào để chạy 100% dữ liệu thật
 /// Ví dụ: 'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app'
-const String kFirebaseDatabaseUrl = '';
+const String kFirebaseDatabaseUrl = 'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 class UserProfile {
   final String name;
