@@ -8,13 +8,14 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'utils/map_service.dart';
 import 'widgets/contact_action_row.dart';
 
 /// ĐƠN GIÁ CHỦ APP ĐIỀU CHỈNH (đồng / 1 km)
 const int kPricePerKm = 8000;
 
-/// URL FIREBASE REALTIME DATABASE (0đ/tháng) - dán URL của anh vào để chạy 100% dữ liệu thật
+/// URL FIREBASE REALTIME DATABASE (0đ/tháng)
 const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 
@@ -80,7 +81,6 @@ class NearbyDriver {
       };
 }
 
-/// Khách hàng đang bật trạng thái "Vẫy xe" để tài xế thấy và gọi lại
 class WavingPassenger {
   final String name;
   final String phone;
@@ -317,9 +317,7 @@ class _XeOmAppState extends State<XeOmApp> {
         useMaterial3: true,
       ),
       home: _loadingProfile
-          ? const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            )
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
           : (_profile == null
               ? LoginScreen(onSaved: _saveProfile)
               : XeOmMainScreen(
@@ -393,11 +391,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(
-              Icons.two_wheeler,
-              size: 72,
-              color: Color(0xFFF57C00),
-            ),
+            const Icon(Icons.two_wheeler, size: 72, color: Color(0xFFF57C00)),
             const SizedBox(height: 8),
             const Text(
               'Nhập thông tin để sử dụng ứng dụng',
@@ -537,8 +531,8 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
             icon: Icon(widget.profile.isDriver
                 ? Icons.two_wheeler
                 : Icons.home_outlined),
-            activeIcon: Icon(
-                widget.profile.isDriver ? Icons.two_wheeler : Icons.home),
+            activeIcon:
+                Icon(widget.profile.isDriver ? Icons.two_wheeler : Icons.home),
             label: widget.profile.isDriver ? 'Nhận khách' : 'Trang chủ',
           ),
           const BottomNavigationBarItem(
@@ -588,6 +582,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   List<NearbyDriver> _onlineDrivers = [];
   List<WavingPassenger> _wavingPassengers = [];
   final Set<String> _alertedPassengerPhones = {};
+  bool _isAlertDialogShowing = false;
   static const double _alertRadiusMeters = 7000; // 7 km
   Timer? _syncTimer;
 
@@ -707,29 +702,69 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
 
   Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
     try {
-      await SystemSound.play(SystemSoundType.alert);
-      await HapticFeedback.heavyImpact();
-      await Future.delayed(const Duration(milliseconds: 280));
-      await SystemSound.play(SystemSoundType.alert);
-      await HapticFeedback.mediumImpact();
+      for (int i = 0; i < 2; i++) {
+        await SystemSound.play(SystemSoundType.alert);
+        await HapticFeedback.vibrate();
+        await HapticFeedback.heavyImpact();
+        await Future.delayed(const Duration(milliseconds: 260));
+      }
     } catch (_) {}
 
     if (!mounted) return;
     final kmText = distMeters >= 1000
         ? '${(distMeters / 1000).toStringAsFixed(1)} km'
         : '$distMeters m';
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFFF57C00),
-        duration: const Duration(seconds: 5),
-        content: Text('Có khách mới vẫy: ${p.name} (cách $kmText)'),
+        duration: const Duration(seconds: 6),
+        content: Text('TENG TENG! Khách mới cách $kmText: ${p.name}'),
         action: SnackBarAction(
-          label: 'XEM',
+          label: 'ĐÓN',
           textColor: Colors.white,
           onPressed: () => _showPassengerDetailSheet(p),
         ),
       ),
     );
+
+    if (!_isAlertDialogShowing) {
+      _isAlertDialogShowing = true;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.notifications_active, color: Color(0xFFF57C00)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Có khách vẫy trong 7 km!')),
+            ],
+          ),
+          content: Text(
+            '${p.name} • Cách $kmText\nĐiểm đón: ${p.pickupAddress}'
+            '${p.pickupNote.isNotEmpty ? '\nGhi chú: ${p.pickupNote}' : ''}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Để sau'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showPassengerDetailSheet(p);
+              },
+              child: const Text('Xem & Gọi'),
+            ),
+          ],
+        ),
+      );
+      _isAlertDialogShowing = false;
+    }
   }
 
   bool _isWaveExpired() {
@@ -886,16 +921,30 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   Future<void> _recalculateFare() async {
     if (_dropoffLatLng == null) return;
     setState(() => _isCalculating = true);
-    final estimate = await MapService.calculateRoute(
-      _pickupLatLng,
-      _dropoffLatLng!,
-    );
+    double km = 0;
+    List<LatLng> pts = [];
+    try {
+      final estimate = await MapService.calculateRoute(
+        _pickupLatLng,
+        _dropoffLatLng!,
+      ).timeout(const Duration(seconds: 7));
+      km = estimate.distanceKm;
+      pts = estimate.polylinePoints;
+    } catch (_) {}
+
+    if (km <= 0) {
+      // Dự phòng theo đường chim bay x1.25 để luôn có giá tham khảo
+      km = (_metersBetween(_pickupLatLng, _dropoffLatLng!) / 1000.0) * 1.25;
+      pts = [_pickupLatLng, _dropoffLatLng!];
+    }
+
     if (!mounted) return;
-    final fare = (estimate.distanceKm * kPricePerKm).round();
+    final rawFare = km * kPricePerKm;
+    final roundedFare = ((rawFare / 1000).round()) * 1000;
     setState(() {
-      _distanceKm = estimate.distanceKm;
-      _estimatedFare = fare;
-      _routePoints = estimate.polylinePoints;
+      _distanceKm = km;
+      _estimatedFare = roundedFare > 0 ? roundedFare : kPricePerKm;
+      _routePoints = pts;
       _isCalculating = false;
     });
   }
@@ -908,6 +957,106 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       buf.write(s[i]);
     }
     return '${buf.toString()}đ';
+  }
+
+  LatLng? _parseCoordsFromGmapInput(String input) {
+    final atMatch = RegExp(r'@(-?\d+\.\d+),(-?\d+\.\d+)').firstMatch(input);
+    if (atMatch != null) {
+      final lat = double.tryParse(atMatch.group(1)!);
+      final lng = double.tryParse(atMatch.group(2)!);
+      if (lat != null && lng != null) return LatLng(lat, lng);
+    }
+    final pairMatch =
+        RegExp(r'(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)').firstMatch(input);
+    if (pairMatch != null) {
+      final lat = double.tryParse(pairMatch.group(1)!);
+      final lng = double.tryParse(pairMatch.group(2)!);
+      if (lat != null && lng != null) return LatLng(lat, lng);
+    }
+    return null;
+  }
+
+  Future<void> _openGoogleMapsForDropoff() async {
+    final query = _dropoffText.isNotEmpty
+        ? Uri.encodeComponent(_dropoffText)
+        : '${_pickupLatLng.latitude},${_pickupLatLng.longitude}';
+    final uri =
+        Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _showPasteGmapDialog() async {
+    final ctrl = TextEditingController(text: _dropoffText);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Lấy điểm đến từ Google Maps'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Mở Google Maps, chọn địa điểm rồi bấm Chia sẻ/Sao chép link hoặc dán tọa độ (vd: 10.3816, 105.4356):',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(
+                hintText: 'Dán link hoặc tọa độ Google Maps...',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _openGoogleMapsForDropoff();
+            },
+            child: const Text('Mở GMap'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Áp dụng'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (result == null || result.isEmpty || !mounted) return;
+    final parsed = _parseCoordsFromGmapInput(result);
+    if (parsed != null) {
+      setState(() {
+        _dropoffLatLng = parsed;
+        _dropoffText = 'GMap (${parsed.latitude.toStringAsFixed(4)}, ${parsed.longitude.toStringAsFixed(4)})';
+      });
+      _mapController.move(parsed, 15.0);
+      await _recalculateFare();
+    } else {
+      final hits = await MapService.searchPlaces(result);
+      if (!mounted) return;
+      if (hits.isNotEmpty) {
+        setState(() {
+          _dropoffLatLng = hits.first.location;
+          _dropoffText = hits.first.displayName;
+        });
+        _mapController.move(hits.first.location, 15.0);
+        await _recalculateFare();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chưa nhận diện được tọa độ. Hãy dán dạng lat,lng từ Google Maps.'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _openPlaceSearch({required bool isPickup}) async {
@@ -987,7 +1136,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Chuyến của bạn: ${_distanceKm.toStringAsFixed(2)} km • Dự kiến ${_formatVnd(_estimatedFare)}',
+                  'Chuyến của bạn: ${_distanceKm.toStringAsFixed(2)} km • Giá tham khảo ${_formatVnd(_estimatedFare)}',
                   style: const TextStyle(
                     color: Color(0xFFE65100),
                     fontWeight: FontWeight.w600,
@@ -1076,7 +1225,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Giá dự kiến: ${_formatVnd(passenger.estimatedFare)}',
+                  'Giá tham khảo: ${_formatVnd(passenger.estimatedFare)}',
                   style: const TextStyle(
                     color: Color(0xFFE65100),
                     fontWeight: FontWeight.w700,
@@ -1166,11 +1315,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           point: _dropoffLatLng!,
           width: 44,
           height: 44,
-          child: const Icon(
-            Icons.location_on,
-            color: Colors.red,
-            size: 42,
-          ),
+          child: const Icon(Icons.location_on, color: Colors.red, size: 42),
         ),
       if (!_isDriverMode)
         ..._onlineDrivers.map(
@@ -1270,7 +1415,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                   style: TextStyle(fontWeight: FontWeight.bold),
                                 ),
                                 subtitle: Text(
-                                  'Thấy ${_wavingPassengers.length} khách đang vẫy quanh đây',
+                                  'Thấy ${_wavingPassengers.length} khách đang vẫy quanh đây (chuông 7 km)',
                                 ),
                                 activeColor: Colors.green,
                               ),
@@ -1333,19 +1478,32 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                 ),
                                 onTap: () => _openPlaceSearch(isPickup: true),
                               ),
-                              ListTile(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                leading: const Icon(Icons.location_on,
-                                    color: Colors.red),
-                                title: Text(
-                                  _dropoffText.isEmpty
-                                      ? 'Chọn điểm đến (tùy chọn)'
-                                      : _dropoffText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                onTap: () => _openPlaceSearch(isPickup: false),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: const Icon(Icons.location_on,
+                                          color: Colors.red),
+                                      title: Text(
+                                        _dropoffText.isEmpty
+                                            ? 'Chọn điểm đến (tùy chọn)'
+                                            : _dropoffText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onTap: () =>
+                                          _openPlaceSearch(isPickup: false),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Lấy từ Google Maps',
+                                    icon: const Icon(Icons.map,
+                                        color: Color(0xFF1565C0)),
+                                    onPressed: _showPasteGmapDialog,
+                                  ),
+                                ],
                               ),
                               TextField(
                                 controller: _pickupNoteCtrl,
@@ -1357,16 +1515,26 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              if (_isCalculating)
-                                const LinearProgressIndicator()
-                              else if (_distanceKm > 0)
-                                Text(
-                                  '${_distanceKm.toStringAsFixed(2)} km • Dự kiến ${_formatVnd(_estimatedFare)} (${kPricePerKm}đ/km)',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFE65100),
-                                  ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.shade50,
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
+                                child: _isCalculating
+                                    ? const LinearProgressIndicator()
+                                    : Text(
+                                        _distanceKm > 0
+                                            ? 'Khoảng cách: ${_distanceKm.toStringAsFixed(2)} km • Giá tham khảo: ${_formatVnd(_estimatedFare)} (${_formatVnd(kPricePerKm)}/km)'
+                                            : 'Đơn giá tham khảo: ${_formatVnd(kPricePerKm)}/km • Chọn điểm đến hoặc icon GMap để tính km',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFFE65100),
+                                        ),
+                                      ),
+                              ),
                               const SizedBox(height: 8),
                               ElevatedButton.icon(
                                 onPressed: _toggleWave,
