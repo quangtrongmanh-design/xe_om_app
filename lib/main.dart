@@ -14,9 +14,10 @@ import 'widgets/contact_action_row.dart';
 const int kPricePerKm = 8000;
 
 /// URL FIREBASE REALTIME DATABASE (0đ/tháng) - dán URL của anh vào để chạy 100% dữ liệu thật
-/// Ví dụ: 'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app'
 const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+const int kWaveDurationSeconds = 5 * 60;
 
 class UserProfile {
   final String name;
@@ -41,6 +42,7 @@ class NearbyDriver {
   final String facebook;
   final LatLng location;
   final bool isOnline;
+  final int updatedAt;
 
   NearbyDriver({
     required this.name,
@@ -49,6 +51,7 @@ class NearbyDriver {
     required this.facebook,
     required this.location,
     required this.isOnline,
+    this.updatedAt = 0,
   });
 
   factory NearbyDriver.fromJson(Map<String, dynamic> j) => NearbyDriver(
@@ -61,6 +64,7 @@ class NearbyDriver {
           ((j['lng'] ?? 105.4356) as num).toDouble(),
         ),
         isOnline: j['isOnline'] == true,
+        updatedAt: ((j['updatedAt'] ?? 0) as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -86,6 +90,7 @@ class WavingPassenger {
   final String dropoffAddress;
   final int estimatedFare;
   final LatLng location;
+  final int updatedAt;
 
   WavingPassenger({
     required this.name,
@@ -97,6 +102,7 @@ class WavingPassenger {
     required this.dropoffAddress,
     required this.estimatedFare,
     required this.location,
+    this.updatedAt = 0,
   });
 
   factory WavingPassenger.fromJson(Map<String, dynamic> j) => WavingPassenger(
@@ -112,6 +118,7 @@ class WavingPassenger {
           ((j['lat'] ?? 10.3816) as num).toDouble(),
           ((j['lng'] ?? 105.4356) as num).toDouble(),
         ),
+        updatedAt: ((j['updatedAt'] ?? 0) as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -126,7 +133,9 @@ class WavingPassenger {
         'lat': location.latitude,
         'lng': location.longitude,
         'isWaving': true,
-        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+        'updatedAt': updatedAt == 0
+            ? DateTime.now().millisecondsSinceEpoch
+            : updatedAt,
       };
 }
 
@@ -138,8 +147,16 @@ class LiveSyncService {
   static String _safeKey(String phone) =>
       phone.replaceAll(RegExp(r'[^0-9A-Za-z_-]'), '_');
 
+  static bool _isValidCoord(LatLng p) =>
+      p.latitude.abs() > 0.0001 &&
+      p.longitude.abs() > 0.0001 &&
+      p.latitude.abs() <= 90 &&
+      p.longitude.abs() <= 180;
+
   static Future<void> publishDriver(NearbyDriver driver) async {
-    if (!enabled || driver.phone.isEmpty) return;
+    if (!enabled || driver.phone.isEmpty || !_isValidCoord(driver.location)) {
+      return;
+    }
     try {
       final url = Uri.parse('$_base/drivers/${_safeKey(driver.phone)}.json');
       await http
@@ -162,12 +179,18 @@ class LiveSyncService {
       final url = Uri.parse('$_base/drivers.json');
       final res = await http.get(url).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200 && res.body != 'null') {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        const maxDriverAgeMs = 15 * 60 * 1000;
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
             .where((v) => v is Map)
             .map((v) =>
                 NearbyDriver.fromJson(Map<String, dynamic>.from(v as Map)))
-            .where((d) => d.isOnline && d.phone.isNotEmpty)
+            .where((d) =>
+                d.isOnline &&
+                d.phone.isNotEmpty &&
+                _isValidCoord(d.location) &&
+                (d.updatedAt == 0 || (nowMs - d.updatedAt) <= maxDriverAgeMs))
             .toList();
       }
     } catch (_) {}
@@ -175,7 +198,7 @@ class LiveSyncService {
   }
 
   static Future<void> publishWavingPassenger(WavingPassenger p) async {
-    if (!enabled || p.phone.isEmpty) return;
+    if (!enabled || p.phone.isEmpty || !_isValidCoord(p.location)) return;
     try {
       final url = Uri.parse('$_base/passengers/${_safeKey(p.phone)}.json');
       await http
@@ -198,12 +221,18 @@ class LiveSyncService {
       final url = Uri.parse('$_base/passengers.json');
       final res = await http.get(url).timeout(const Duration(seconds: 6));
       if (res.statusCode == 200 && res.body != 'null') {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        const maxWaveAgeMs = kWaveDurationSeconds * 1000;
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
             .where((v) => v is Map)
             .map((v) =>
                 WavingPassenger.fromJson(Map<String, dynamic>.from(v as Map)))
-            .where((p) => p.phone.isNotEmpty)
+            .where((p) =>
+                p.phone.isNotEmpty &&
+                _isValidCoord(p.location) &&
+                p.updatedAt > 0 &&
+                (nowMs - p.updatedAt) <= maxWaveAgeMs)
             .toList();
       }
     } catch (_) {}
@@ -551,6 +580,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   bool _isCalculating = false;
 
   bool _isWaving = false;
+  DateTime? _waveStartedAt;
+  Timer? _waveExpireTimer;
   bool _driverOnline = true;
 
   List<NearbyDriver> _onlineDrivers = [];
@@ -610,17 +641,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         dropoffAddress: 'Ngã ba cầu',
         estimatedFare: 24000,
         location: LatLng(center.latitude + 0.0021, center.longitude - 0.0012),
-      ),
-      WavingPassenger(
-        name: 'Chú Ba (đang vẫy xe)',
-        phone: '0977112233',
-        zalo: '0977112233',
-        facebook: '',
-        pickupAddress: 'Đầu lộ nhỏ gần trạm y tế',
-        pickupNote: 'Nhà có mái tôn xanh',
-        dropoffAddress: 'Chưa nhập điểm đến (trao đổi qua ĐT)',
-        estimatedFare: 0,
-        location: LatLng(center.latitude - 0.0015, center.longitude - 0.0020),
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
       ),
     ];
   }
@@ -655,7 +676,11 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       }
     } else {
       if (_isWaving) {
-        await _publishCurrentWave();
+        if (_isWaveExpired()) {
+          await _expireWave();
+        } else {
+          await _publishCurrentWave();
+        }
       }
       final drivers = await LiveSyncService.fetchOnlineDrivers();
       if (mounted) {
@@ -664,7 +689,31 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     }
   }
 
+  bool _isWaveExpired() {
+    if (_waveStartedAt == null) return false;
+    return DateTime.now().difference(_waveStartedAt!).inSeconds >=
+        kWaveDurationSeconds;
+  }
+
+  Future<void> _expireWave() async {
+    _waveExpireTimer?.cancel();
+    _waveExpireTimer = null;
+    _waveStartedAt = null;
+    await LiveSyncService.removeWavingPassenger(widget.userProfile.phone);
+    if (!mounted) return;
+    setState(() => _isWaving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Đã hết 5 phút vẫy xe nên hệ thống tự tắt. Hãy bấm vẫy lại hoặc bấm trực tiếp xe tài xế đang hiển thị để gọi.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _publishCurrentWave() async {
+    final startedMs =
+        (_waveStartedAt ?? DateTime.now()).millisecondsSinceEpoch;
     await LiveSyncService.publishWavingPassenger(
       WavingPassenger(
         name: widget.userProfile.name,
@@ -672,10 +721,12 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         zalo: widget.userProfile.zalo,
         facebook: widget.userProfile.facebook,
         pickupAddress: _pickupText,
-dropoffAddress:
-    _dropoffText.isEmpty ? 'Trao đổi trực tiếp qua ĐT' : _dropoffText,
+        pickupNote: _pickupNoteCtrl.text.trim(),
+        dropoffAddress:
+            _dropoffText.isEmpty ? 'Trao đổi trực tiếp qua ĐT' : _dropoffText,
         estimatedFare: _estimatedFare,
         location: _pickupLatLng,
+        updatedAt: startedMs,
       ),
     );
   }
@@ -718,6 +769,7 @@ dropoffAddress:
   @override
   void dispose() {
     _syncTimer?.cancel();
+    _waveExpireTimer?.cancel();
     _pickupNoteCtrl.dispose();
     _bannerAd?.dispose();
     super.dispose();
@@ -726,7 +778,10 @@ dropoffAddress:
   Future<void> _locateUser() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled || !mounted) return;
+      if (!serviceEnabled || !mounted) {
+        if (mounted) setState(() => _pickupText = 'Chưa bật GPS trên máy');
+        return;
+      }
 
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
@@ -735,16 +790,25 @@ dropoffAddress:
       if (!mounted ||
           permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        setState(() => _pickupText = 'Chưa cấp quyền vị trí');
+        if (mounted) setState(() => _pickupText = 'Chưa cấp quyền vị trí');
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
-      if (!mounted) return;
+      Position? pos;
+      try {
+        pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 8),
+          ),
+        );
+      } catch (_) {
+        pos = await Geolocator.getLastKnownPosition();
+      }
+      if (pos == null || !mounted) {
+        if (mounted) setState(() => _pickupText = 'Không lấy được GPS');
+        return;
+      }
 
       final point = LatLng(pos.latitude, pos.longitude);
       final fallbackAddr =
@@ -995,10 +1059,20 @@ dropoffAddress:
 
   Future<void> _toggleWave() async {
     final nextState = !_isWaving;
-    setState(() => _isWaving = nextState);
+    _waveExpireTimer?.cancel();
+    _waveExpireTimer = null;
+
     if (nextState) {
+      _waveStartedAt = DateTime.now();
+      setState(() => _isWaving = true);
       await _publishCurrentWave();
+      _waveExpireTimer = Timer(
+        const Duration(seconds: kWaveDurationSeconds),
+        _expireWave,
+      );
     } else {
+      _waveStartedAt = null;
+      setState(() => _isWaving = false);
       await LiveSyncService.removeWavingPassenger(widget.userProfile.phone);
     }
     if (!mounted) return;
@@ -1006,7 +1080,7 @@ dropoffAddress:
       SnackBar(
         content: Text(
           nextState
-              ? 'Đã bật VẪY XE! Tài xế gần bạn sẽ thấy và gọi lại ngay.'
+              ? 'Đã bật VẪY XE (tự tắt sau 5 phút). Tài xế gần bạn sẽ thấy và gọi lại ngay.'
               : 'Đã hủy trạng thái vẫy xe.',
         ),
         backgroundColor:
@@ -1267,6 +1341,14 @@ dropoffAddress:
                                   _isWaving ? 'HỦY VẪY XE' : 'VẪY XE NGAY',
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Lưu ý: Khách vẫy trong vòng 5 phút sẽ tự động tắt. Nếu sau 5 phút chưa có tài xế gọi, nên bấm vẫy lại hoặc bấm trực tiếp xe tài xế đang hiển thị để gọi.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Colors.grey.shade700,
                                 ),
                               ),
                             ],
