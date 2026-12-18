@@ -28,41 +28,9 @@ jobs:
       - name: Install and upgrade dependencies
         run: flutter pub upgrade
 
-      - name: Replace lib/main.dart cleanly
+      - name: Verify lib/main.dart
         run: |
           rm -f .github/lib/main.dart
-          cat <<'EOF' > lib/main.dart
-          import 'dart:async';
-          import 'dart:convert';
-          import 'package:flutter/material.dart';
-          import 'package:flutter/services.dart';
-          import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-          import 'package:flutter_map/flutter_map.dart';
-          import 'package:geolocator/geolocator.dart';
-          import 'package:google_mobile_ads/google_mobile_ads.dart';
-          import 'package:http/http.dart' as http;
-          import 'package:latlong2/latlong.dart';
-          import 'package:shared_preferences/shared_preferences.dart';
-          import 'package:url_launcher/url_launcher.dart';
-          import 'utils/map_service.dart';
-          import 'widgets/contact_action_row.dart';
-
-          const int kPricePerKm = 8000;
-          const String kFirebaseDatabaseUrl =
-              'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
-          const int kWaveDurationSeconds = 5 * 60;
-          const String kRideChannelId = 'xe_om_new_ride_v2';
-
-          final FlutterLocalNotificationsPlugin kLocalNotifications =
-              FlutterLocalNotificationsPlugin();
-          bool _notificationsReady = false;
-
-          Future<void> main() async {
-            WidgetsFlutterBinding.ensureInitialized();
-            runApp(const MaterialApp(home: Scaffold(body: Center(child: Text('Xe Om')))));
-            unawaited(MobileAds.instance.initialize());
-          }
-          EOF
           wc -l lib/main.dart
           find . -path '*/lib/main.dart' -maxdepth 4
 
