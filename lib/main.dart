@@ -25,15 +25,26 @@ const int kWaveDurationSeconds = 5 * 60;
 final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
 
+bool _notificationsReady = false;
+
 Future<void> _initNotifications() async {
-  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-  await kLocalNotifications.initialize(
-    const InitializationSettings(android: androidInit),
-  );
-  await kLocalNotifications
-      .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>()
-      ?.requestNotificationsPermission();
+  try {
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    final ok = await kLocalNotifications
+            .initialize(
+              const InitializationSettings(android: androidInit),
+            )
+            .timeout(const Duration(seconds: 4));
+    _notificationsReady = ok ?? true;
+
+    await kLocalNotifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission()
+        .timeout(const Duration(seconds: 4));
+  } catch (_) {
+    _notificationsReady = false;
+  }
 }
 
 class UserProfile {
@@ -258,9 +269,15 @@ class LiveSyncService {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await MobileAds.instance.initialize();
-  await _initNotifications();
   runApp(const XeOmApp());
+
+  unawaited(
+    MobileAds.instance
+        .initialize()
+        .timeout(const Duration(seconds: 6))
+        .catchError((_) => InitializationStatus({})),
+  );
+  unawaited(_initNotifications());
 }
 
 class XeOmApp extends StatefulWidget {
@@ -281,29 +298,35 @@ class _XeOmAppState extends State<XeOmApp> {
   }
 
   Future<void> _loadSavedProfile() async {
-    final prefs = await SharedPreferences.getInstance();
-    final phone = prefs.getString('user_phone');
-    if (phone != null && phone.isNotEmpty) {
-      _profile = UserProfile(
-        name: prefs.getString('user_name') ?? 'Khách hàng',
-        phone: phone,
-        zalo: prefs.getString('user_zalo') ?? phone,
-        facebook: prefs.getString('user_facebook') ?? '',
-        isDriver: prefs.getBool('user_is_driver') ?? false,
-      );
-    }
+    try {
+      final prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 4));
+      final phone = prefs.getString('user_phone');
+      if (phone != null && phone.isNotEmpty) {
+        _profile = UserProfile(
+          name: prefs.getString('user_name') ?? 'Khách hàng',
+          phone: phone,
+          zalo: prefs.getString('user_zalo') ?? phone,
+          facebook: prefs.getString('user_facebook') ?? '',
+          isDriver: prefs.getBool('user_is_driver') ?? false,
+        );
+      }
+    } catch (_) {}
     if (mounted) {
       setState(() => _loadingProfile = false);
     }
   }
 
   Future<void> _saveProfile(UserProfile profile) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('user_name', profile.name);
-    await prefs.setString('user_phone', profile.phone);
-    await prefs.setString('user_zalo', profile.zalo);
-    await prefs.setString('user_facebook', profile.facebook);
-    await prefs.setBool('user_is_driver', profile.isDriver);
+    try {
+      final prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 4));
+      await prefs.setString('user_name', profile.name);
+      await prefs.setString('user_phone', profile.phone);
+      await prefs.setString('user_zalo', profile.zalo);
+      await prefs.setString('user_facebook', profile.facebook);
+      await prefs.setBool('user_is_driver', profile.isDriver);
+    } catch (_) {}
     if (mounted) {
       setState(() => _profile = profile);
     }
@@ -311,10 +334,13 @@ class _XeOmAppState extends State<XeOmApp> {
 
   Future<void> _logout() async {
     final currentPhone = _profile?.phone ?? '';
-    await LiveSyncService.removeDriver(currentPhone);
-    await LiveSyncService.removeWavingPassenger(currentPhone);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    unawaited(LiveSyncService.removeDriver(currentPhone));
+    unawaited(LiveSyncService.removeWavingPassenger(currentPhone));
+    try {
+      final prefs = await SharedPreferences.getInstance()
+          .timeout(const Duration(seconds: 4));
+      await prefs.clear();
+    } catch (_) {}
     if (mounted) {
       setState(() => _profile = null);
     }
@@ -698,7 +724,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
             final dist = _metersBetween(_pickupLatLng, p.location).round();
             if (dist <= _alertRadiusMeters) {
               _alertedPassengerPhones.add(p.phone);
-              _playTengTengAlert(p, dist);
+              unawaited(_playTengTengAlert(p, dist));
             }
           }
         }
@@ -725,25 +751,27 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         : '$distMeters m';
 
     try {
-      const androidDetails = AndroidNotificationDetails(
-        'xe_om_new_ride_channel',
-        'Thông báo cuốc xe mới',
-        channelDescription:
-            'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
-        importance: Importance.max,
-        priority: Priority.high,
-        playSound: true,
-        enableVibration: true,
-        fullScreenIntent: true,
-        ticker: 'Có khách mới vẫy xe!',
-      );
-      await kLocalNotifications.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        'Có khách mới vẫy xe ($kmText)',
-        '${p.name} • ${p.pickupAddress}'
-            '${p.pickupNote.isNotEmpty ? ' (${p.pickupNote})' : ''}',
-        const NotificationDetails(android: androidDetails),
-      );
+      if (_notificationsReady) {
+        const androidDetails = AndroidNotificationDetails(
+          'xe_om_new_ride_channel',
+          'Thông báo cuốc xe mới',
+          channelDescription:
+              'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+          fullScreenIntent: true,
+          ticker: 'Có khách mới vẫy xe!',
+        );
+        await kLocalNotifications.show(
+          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          'Có khách mới vẫy xe ($kmText)',
+          '${p.name} • ${p.pickupAddress}'
+              '${p.pickupNote.isNotEmpty ? ' (${p.pickupNote})' : ''}',
+          const NotificationDetails(android: androidDetails),
+        );
+      }
       for (int i = 0; i < 2; i++) {
         await SystemSound.play(SystemSoundType.alert);
         await HapticFeedback.vibrate();
