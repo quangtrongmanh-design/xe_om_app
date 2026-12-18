@@ -21,6 +21,7 @@ const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 const int kWaveDurationSeconds = 5 * 60;
+const String kRideChannelId = 'xe_om_new_ride_v2';
 
 final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
@@ -31,15 +32,29 @@ Future<void> _initNotifications() async {
   try {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     final ok = await kLocalNotifications
-            .initialize(
-              const InitializationSettings(android: androidInit),
-            )
-            .timeout(const Duration(seconds: 4));
+        .initialize(
+          const InitializationSettings(android: androidInit),
+        )
+        .timeout(const Duration(seconds: 4));
     _notificationsReady = ok ?? true;
 
-    await kLocalNotifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+    final androidPlugin = kLocalNotifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+    const channel = AndroidNotificationChannel(
+      kRideChannelId,
+      'Thông báo cuốc xe mới',
+      description: 'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
+      importance: Importance.max,
+      playSound: true,
+      enableVibration: true,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+    );
+    await androidPlugin
+        ?.createNotificationChannel(channel)
+        .timeout(const Duration(seconds: 4));
+
+    await androidPlugin
         ?.requestNotificationsPermission()
         .timeout(const Duration(seconds: 4));
   } catch (_) {
@@ -751,9 +766,12 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         : '$distMeters m';
 
     try {
+      if (!_notificationsReady) {
+        await _initNotifications();
+      }
       if (_notificationsReady) {
         const androidDetails = AndroidNotificationDetails(
-          'xe_om_new_ride_channel',
+          kRideChannelId,
           'Thông báo cuốc xe mới',
           channelDescription:
               'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
@@ -762,6 +780,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           playSound: true,
           enableVibration: true,
           fullScreenIntent: true,
+          category: AndroidNotificationCategory.call,
+          audioAttributesUsage: AudioAttributesUsage.alarm,
           ticker: 'Có khách mới vẫy xe!',
         );
         await kLocalNotifications.show(
@@ -772,10 +792,10 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           const NotificationDetails(android: androidDetails),
         );
       }
-      for (int i = 0; i < 2; i++) {
+      for (int i = 0; i < 3; i++) {
         await SystemSound.play(SystemSoundType.alert);
         await HapticFeedback.vibrate();
-        await Future.delayed(const Duration(milliseconds: 240));
+        await Future.delayed(const Duration(milliseconds: 260));
       }
     } catch (_) {}
 
@@ -1033,23 +1053,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     return '${buf.toString()}đ';
   }
 
-  LatLng? _parseCoordsFromGmapInput(String input) {
-    final atMatch = RegExp(r'@(-?\d+\.\d+),(-?\d+\.\d+)').firstMatch(input);
-    if (atMatch != null) {
-      final lat = double.tryParse(atMatch.group(1)!);
-      final lng = double.tryParse(atMatch.group(2)!);
-      if (lat != null && lng != null) return LatLng(lat, lng);
-    }
-    final pairMatch =
-        RegExp(r'(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)').firstMatch(input);
-    if (pairMatch != null) {
-      final lat = double.tryParse(pairMatch.group(1)!);
-      final lng = double.tryParse(pairMatch.group(2)!);
-      if (lat != null && lng != null) return LatLng(lat, lng);
-    }
-    return null;
-  }
-
   Future<void> _openGoogleMapsForDropoff() async {
     final query = _dropoffText.isNotEmpty
         ? Uri.encodeComponent(_dropoffText)
@@ -1057,82 +1060,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     final uri =
         Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
-  Future<void> _showPasteGmapDialog() async {
-    final ctrl = TextEditingController(text: _dropoffText);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Lấy điểm đến từ Google Maps'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Mở Google Maps, chọn địa điểm rồi bấm Chia sẻ/Sao chép link hoặc dán tọa độ (vd: 10.3816, 105.4356):',
-              style: TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: ctrl,
-              decoration: const InputDecoration(
-                hintText: 'Dán link hoặc tọa độ Google Maps...',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _openGoogleMapsForDropoff();
-            },
-            child: const Text('Mở GMap'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
-    ctrl.dispose();
-
-    if (result == null || result.isEmpty || !mounted) return;
-    final parsed = _parseCoordsFromGmapInput(result);
-    if (parsed != null) {
-      setState(() {
-        _dropoffLatLng = parsed;
-        _dropoffText =
-            'GMap (${parsed.latitude.toStringAsFixed(4)}, ${parsed.longitude.toStringAsFixed(4)})';
-      });
-      _mapController.move(parsed, 15.0);
-      await _recalculateFare();
-    } else {
-      final hits = await MapService.searchPlaces(result);
-      if (!mounted) return;
-      if (hits.isNotEmpty) {
-        setState(() {
-          _dropoffLatLng = hits.first.location;
-          _dropoffText = hits.first.displayName;
-        });
-        _mapController.move(hits.first.location, 15.0);
-        await _recalculateFare();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Chưa nhận diện được tọa độ. Hãy dán dạng lat,lng từ Google Maps.'),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> _openPlaceSearch({required bool isPickup}) async {
@@ -1144,6 +1071,9 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       ),
       builder: (ctx) => _PlaceSearchSheet(
         title: isPickup ? 'Tìm điểm đón' : 'Tìm điểm đến',
+        anchor: _pickupLatLng,
+        showOpenGoogleMaps: !isPickup,
+        onOpenGoogleMaps: _openGoogleMapsForDropoff,
       ),
     );
 
@@ -1640,10 +1570,11 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Lấy từ Google Maps',
-                                    icon: const Icon(Icons.map,
+                                    tooltip: 'Tìm điểm đến có gợi ý',
+                                    icon: const Icon(Icons.search,
                                         color: Color(0xFF1565C0)),
-                                    onPressed: _showPasteGmapDialog,
+                                    onPressed: () =>
+                                        _openPlaceSearch(isPickup: false),
                                   ),
                                 ],
                               ),
@@ -1669,7 +1600,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                     : Text(
                                         _distanceKm > 0
                                             ? 'Khoảng cách: ${_distanceKm.toStringAsFixed(2)} km • Giá tham khảo: ${_formatVnd(_estimatedFare)} (${_formatVnd(kPricePerKm)}/km)'
-                                            : 'Đơn giá tham khảo: ${_formatVnd(kPricePerKm)}/km • Chọn điểm đến hoặc icon GMap để tính km',
+                                            : 'Đơn giá tham khảo: ${_formatVnd(kPricePerKm)}/km • Bấm kính lúp để tìm điểm đến',
                                         style: const TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
@@ -1726,8 +1657,16 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
 
 class _PlaceSearchSheet extends StatefulWidget {
   final String title;
+  final LatLng anchor;
+  final bool showOpenGoogleMaps;
+  final Future<void> Function()? onOpenGoogleMaps;
 
-  const _PlaceSearchSheet({required this.title});
+  const _PlaceSearchSheet({
+    required this.title,
+    required this.anchor,
+    this.showOpenGoogleMaps = false,
+    this.onOpenGoogleMaps,
+  });
 
   @override
   State<_PlaceSearchSheet> createState() => _PlaceSearchSheetState();
@@ -1737,11 +1676,31 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
   final _ctrl = TextEditingController();
   List<PlaceResult> _results = [];
   bool _loading = false;
+  Timer? _debounce;
+
+  static const List> _quickSuggestions = [
+    {'label': 'Chợ Vĩnh Tuy', 'lat': 10.355, 'lng': 105.175},
+    {'label': 'UBND xã Vĩnh Tuy', 'lat': 10.358, 'lng': 105.172},
+    {'label': 'Bến phà khu vực Vĩnh Tuy', 'lat': 10.352, 'lng': 105.178},
+  ];
+
+  void _onChanged(String q) {
+    _debounce?.cancel();
+    final trimmed = q.trim();
+    if (trimmed.length < 2) {
+      setState(() => _results = []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 450), () => _search(trimmed));
+  }
 
   Future<void> _search(String q) async {
     if (q.trim().length < 2) return;
     setState(() => _loading = true);
-    final res = await MapService.searchPlaces(q.trim());
+    final query = q.trim().toLowerCase().contains('an giang')
+        ? q.trim()
+        : '${q.trim()} An Giang';
+    final res = await MapService.searchPlaces(query);
     if (mounted) {
       setState(() {
         _results = res;
@@ -1752,6 +1711,7 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
@@ -1768,16 +1728,33 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            widget.title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (widget.showOpenGoogleMaps && widget.onOpenGoogleMaps != null)
+                TextButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await widget.onOpenGoogleMaps!();
+                  },
+                  icon: const Icon(Icons.map, size: 18),
+                  label: const Text('Mở GMap'),
+                ),
+            ],
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _ctrl,
             autofocus: true,
+            onChanged: _onChanged,
             decoration: InputDecoration(
-              hintText: 'Nhập tên đường, chợ, xã...',
+              hintText: 'Nhập điểm đến (vd: chợ, bệnh viện, xã...)',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 icon: const Icon(Icons.arrow_forward),
@@ -1787,7 +1764,32 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
             ),
             onSubmitted: _search,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          if (_results.isEmpty && !_loading)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _quickSuggestions.map((s) {
+                  return ActionChip(
+                    avatar: const Icon(Icons.place, size: 16),
+                    label: Text(s['label'] as String),
+                    onPressed: () => Navigator.pop(
+                      context,
+                      PlaceResult(
+                        displayName: '${s['label']}, An Giang',
+                        location: LatLng(
+                          (s['lat'] as double),
+                          (s['lng'] as double),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          const SizedBox(height: 8),
           if (_loading)
             const Padding(
               padding: EdgeInsets.all(16),
@@ -1795,7 +1797,7 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
             )
           else
             SizedBox(
-              height: 240,
+              height: 220,
               child: ListView.builder(
                 itemCount: _results.length,
                 itemBuilder: (ctx, i) {
