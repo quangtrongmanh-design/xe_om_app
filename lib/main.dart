@@ -226,9 +226,9 @@ class LiveSyncService {
         const maxDriverAgeMs = 15 * 60 * 1000;
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
-            .where((v) => v is Map)
+            .whereType()
             .map((v) =>
-                NearbyDriver.fromJson(Map<String, dynamic>.from(v as Map)))
+                NearbyDriver.fromJson(Map<String, dynamic>.from(v)))
             .where((d) =>
                 d.isOnline &&
                 d.phone.isNotEmpty &&
@@ -268,9 +268,9 @@ class LiveSyncService {
         const maxWaveAgeMs = kWaveDurationSeconds * 1000;
         final map = jsonDecode(res.body) as Map<String, dynamic>;
         return map.values
-            .where((v) => v is Map)
+            .whereType()
             .map((v) =>
-                WavingPassenger.fromJson(Map<String, dynamic>.from(v as Map)))
+                WavingPassenger.fromJson(Map<String, dynamic>.from(v)))
             .where((p) =>
                 p.phone.isNotEmpty &&
                 _isValidCoord(p.location) &&
@@ -510,7 +510,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ? 'Đang chọn: Giao diện Tài xế nhận khách'
                     : 'Đang chọn: Giao diện Khách hàng tìm/vẫy xe',
               ),
-              activeColor: const Color(0xFFF57C00),
+              activeThumbColor: const Color(0xFFF57C00),
               contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: 16),
@@ -1490,14 +1490,14 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                 subtitle: Text(
                                   'Thấy ${_wavingPassengers.length} khách đang vẫy quanh đây (chuông 7 km)',
                                 ),
-                                activeColor: Colors.green,
+                                activeThumbColor: Colors.green,
                               ),
                               if (_wavingPassengers.isNotEmpty)
                                 SizedBox(
                                   height: 96,
                                   child: ListView.separated(
                                     itemCount: _wavingPassengers.length,
-                                    separatorBuilder: (_, __) =>
+                                    separatorBuilder: (_, _) =>
                                         const SizedBox(height: 6),
                                     itemBuilder: (ctx, i) {
                                       final p = _wavingPassengers[i];
