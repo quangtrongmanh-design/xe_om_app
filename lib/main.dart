@@ -672,9 +672,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         zalo: widget.userProfile.zalo,
         facebook: widget.userProfile.facebook,
         pickupAddress: _pickupText,
-        pickupNote: _pickupNoteCtrl.text.trim(),
-        dropoffAddress:
-            _dropoffText.isEmpty ? 'Trao đổi trực tiếp qua ĐT' : _dropoffText,
+dropoffAddress:
+    _dropoffText.isEmpty ? 'Trao đổi trực tiếp qua ĐT' : _dropoffText,
         estimatedFare: _estimatedFare,
         location: _pickupLatLng,
       ),
