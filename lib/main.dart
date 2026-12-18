@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -20,6 +21,20 @@ const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 const int kWaveDurationSeconds = 5 * 60;
+
+final FlutterLocalNotificationsPlugin kLocalNotifications =
+    FlutterLocalNotificationsPlugin();
+
+Future<void> _initNotifications() async {
+  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+  await kLocalNotifications.initialize(
+    const InitializationSettings(android: androidInit),
+  );
+  await kLocalNotifications
+      .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>()
+      ?.requestNotificationsPermission();
+}
 
 class UserProfile {
   final String name;
@@ -244,6 +259,7 @@ class LiveSyncService {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await MobileAds.instance.initialize();
+  await _initNotifications();
   runApp(const XeOmApp());
 }
 
@@ -582,6 +598,9 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   List<NearbyDriver> _onlineDrivers = [];
   List<WavingPassenger> _wavingPassengers = [];
   final Set<String> _alertedPassengerPhones = {};
+  WavingPassenger? _bubblePassenger;
+  int? _bubbleDistMeters;
+  Timer? _bubbleHideTimer;
   bool _isAlertDialogShowing = false;
   static const double _alertRadiusMeters = 7000; // 7 km
   Timer? _syncTimer;
@@ -701,19 +720,46 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   }
 
   Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
+    final kmText = distMeters >= 1000
+        ? '${(distMeters / 1000).toStringAsFixed(1)} km'
+        : '$distMeters m';
+
     try {
+      const androidDetails = AndroidNotificationDetails(
+        'xe_om_new_ride_channel',
+        'Thông báo cuốc xe mới',
+        channelDescription:
+            'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        fullScreenIntent: true,
+        ticker: 'Có khách mới vẫy xe!',
+      );
+      await kLocalNotifications.show(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'Có khách mới vẫy xe ($kmText)',
+        '${p.name} • ${p.pickupAddress}'
+            '${p.pickupNote.isNotEmpty ? ' (${p.pickupNote})' : ''}',
+        const NotificationDetails(android: androidDetails),
+      );
       for (int i = 0; i < 2; i++) {
         await SystemSound.play(SystemSoundType.alert);
         await HapticFeedback.vibrate();
-        await HapticFeedback.heavyImpact();
-        await Future.delayed(const Duration(milliseconds: 260));
+        await Future.delayed(const Duration(milliseconds: 240));
       }
     } catch (_) {}
 
     if (!mounted) return;
-    final kmText = distMeters >= 1000
-        ? '${(distMeters / 1000).toStringAsFixed(1)} km'
-        : '$distMeters m';
+    _bubbleHideTimer?.cancel();
+    setState(() {
+      _bubblePassenger = p;
+      _bubbleDistMeters = distMeters;
+    });
+    _bubbleHideTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted) setState(() => _bubblePassenger = null);
+    });
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -848,6 +894,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   void dispose() {
     _syncTimer?.cancel();
     _waveExpireTimer?.cancel();
+    _bubbleHideTimer?.cancel();
     _pickupNoteCtrl.dispose();
     _bannerAd?.dispose();
     super.dispose();
@@ -933,7 +980,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     } catch (_) {}
 
     if (km <= 0) {
-      // Dự phòng theo đường chim bay x1.25 để luôn có giá tham khảo
       km = (_metersBetween(_pickupLatLng, _dropoffLatLng!) / 1000.0) * 1.25;
       pts = [_pickupLatLng, _dropoffLatLng!];
     }
@@ -1035,7 +1081,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     if (parsed != null) {
       setState(() {
         _dropoffLatLng = parsed;
-        _dropoffText = 'GMap (${parsed.latitude.toStringAsFixed(4)}, ${parsed.longitude.toStringAsFixed(4)})';
+        _dropoffText =
+            'GMap (${parsed.latitude.toStringAsFixed(4)}, ${parsed.longitude.toStringAsFixed(4)})';
       });
       _mapController.move(parsed, 15.0);
       await _recalculateFare();
@@ -1052,7 +1099,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Chưa nhận diện được tọa độ. Hãy dán dạng lat,lng từ Google Maps.'),
+            content: Text(
+                'Chưa nhận diện được tọa độ. Hãy dán dạng lat,lng từ Google Maps.'),
           ),
         );
       }
@@ -1390,6 +1438,72 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                   child: const Icon(Icons.gps_fixed),
                 ),
               ),
+              if (_isDriverMode && _bubblePassenger != null)
+                Positioned(
+                  left: 12,
+                  right: 68,
+                  top: MediaQuery.of(context).padding.top + 8,
+                  child: Material(
+                    elevation: 8,
+                    borderRadius: BorderRadius.circular(28),
+                    color: const Color(0xFFF57C00),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(28),
+                      onTap: () {
+                        final target = _bubblePassenger!;
+                        setState(() => _bubblePassenger = null);
+                        _showPassengerDetailSheet(target);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        child: Row(
+                          children: [
+                            const CircleAvatar(
+                              radius: 18,
+                              backgroundColor: Colors.white,
+                              child: Icon(Icons.front_hand,
+                                  color: Colors.green, size: 20),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Khách vẫy • ${_bubbleDistMeters ?? 0} m',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  Text(
+                                    _bubblePassenger!.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.close,
+                                  color: Colors.white, size: 18),
+                              onPressed: () =>
+                                  setState(() => _bubblePassenger = null),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 left: 10,
                 right: 10,
