@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -586,6 +587,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
 
   List<NearbyDriver> _onlineDrivers = [];
   List<WavingPassenger> _wavingPassengers = [];
+  final Set<String> _alertedPassengerPhones = {};
+  static const double _alertRadiusMeters = 7000; // 7 km
   Timer? _syncTimer;
 
   static const String _testBannerAdUnitId =
@@ -672,6 +675,19 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       }
       final passengers = await LiveSyncService.fetchWavingPassengers();
       if (mounted) {
+        final activePhones = passengers.map((e) => e.phone).toSet();
+        _alertedPassengerPhones.removeWhere((ph) => !activePhones.contains(ph));
+
+        if (_driverOnline) {
+          for (final p in passengers) {
+            if (_alertedPassengerPhones.contains(p.phone)) continue;
+            final dist = _metersBetween(_pickupLatLng, p.location).round();
+            if (dist <= _alertRadiusMeters) {
+              _alertedPassengerPhones.add(p.phone);
+              _playTengTengAlert(p, dist);
+            }
+          }
+        }
         setState(() => _wavingPassengers = passengers);
       }
     } else {
@@ -687,6 +703,33 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         setState(() => _onlineDrivers = drivers);
       }
     }
+  }
+
+  Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
+    try {
+      await SystemSound.play(SystemSoundType.alert);
+      await HapticFeedback.heavyImpact();
+      await Future.delayed(const Duration(milliseconds: 280));
+      await SystemSound.play(SystemSoundType.alert);
+      await HapticFeedback.mediumImpact();
+    } catch (_) {}
+
+    if (!mounted) return;
+    final kmText = distMeters >= 1000
+        ? '${(distMeters / 1000).toStringAsFixed(1)} km'
+        : '$distMeters m';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFF57C00),
+        duration: const Duration(seconds: 5),
+        content: Text('Có khách mới vẫy: ${p.name} (cách $kmText)'),
+        action: SnackBarAction(
+          label: 'XEM',
+          textColor: Colors.white,
+          onPressed: () => _showPassengerDetailSheet(p),
+        ),
+      ),
+    );
   }
 
   bool _isWaveExpired() {
@@ -1264,7 +1307,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                         ),
-                                        trailing: const Icon(Icons.chevron_right),
+                                        trailing:
+                                            const Icon(Icons.chevron_right),
                                         onTap: () =>
                                             _showPassengerDetailSheet(p),
                                       );
