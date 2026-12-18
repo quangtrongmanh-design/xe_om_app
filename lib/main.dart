@@ -750,27 +750,27 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       if (!mounted) return;
 
       final point = LatLng(pos.latitude, pos.longitude);
+      final fallbackAddr =
+          'Vị trí của bạn (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)})';
+
       setState(() {
         _pickupLatLng = point;
+        _pickupText = fallbackAddr;
         if (!LiveSyncService.enabled) {
           _initSampleData(point);
         }
       });
       _mapController.move(point, 15.5);
 
-      final addr = await MapService.reverseGeocode(point);
-      if (mounted) {
-        setState(() => _pickupText = addr);
+      try {
+        final addr = await MapService.reverseGeocode(point)
+            .timeout(const Duration(seconds: 6));
+        if (mounted && addr.trim().isNotEmpty) {
+          setState(() => _pickupText = addr.trim());
+        }
+      } catch (_) {
+        // Giữ nguyên fallbackAddr để không bị kẹt ở chữ "Đang lấy vị trí hiện tại..."
       }
-      if (!_isDriverMode && _dropoffLatLng != null) {
-        _recalculateFare();
-      }
-      _syncOnce();
-    } catch (_) {
-      if (mounted) setState(() => _pickupText = 'Không lấy được GPS');
-    }
-  }
-
   Future<void> _recalculateFare() async {
     if (_dropoffLatLng == null) return;
     setState(() => _isCalculating = true);
