@@ -27,4 +27,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/guide_passenger.png
+    - assets/guide_driver.png
     - assets/sounds/ride_alert.wav
