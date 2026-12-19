@@ -17,7 +17,7 @@ const int kPricePerKm = 8000;
 const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 const int kWaveDurationSeconds = 5 * 60;
-const String kRideChannelId = 'xe_om_new_ride_v2';
+const String kRideChannelId = 'xe_om_new_ride_v3';
 
 final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
@@ -763,15 +763,17 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         await _initNotifications();
       }
       if (_notificationsReady) {
-        const androidDetails = AndroidNotificationDetails(
+        final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
+        final androidDetails = AndroidNotificationDetails(
           kRideChannelId,
           'Thông báo cuốc xe mới',
           channelDescription:
-              'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
+              'Báo chuông và rung mạnh khi có khách vẫy trong 7 km',
           importance: Importance.max,
           priority: Priority.high,
           playSound: true,
           enableVibration: true,
+          vibrationPattern: vibrationPattern,
           fullScreenIntent: true,
           category: AndroidNotificationCategory.call,
           audioAttributesUsage: AudioAttributesUsage.alarm,
@@ -782,13 +784,15 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           'Có khách mới vẫy xe ($kmText)',
           '${p.name} • ${p.pickupAddress}'
               '${p.pickupNote.isNotEmpty ? ' (${p.pickupNote})' : ''}',
-          const NotificationDetails(android: androidDetails),
+          NotificationDetails(android: androidDetails),
         );
       }
-      for (int i = 0; i < 3; i++) {
+      for (int i = 0; i < 6; i++) {
         await SystemSound.play(SystemSoundType.alert);
+        await HapticFeedback.heavyImpact();
+        await Future.delayed(const Duration(milliseconds: 140));
         await HapticFeedback.vibrate();
-        await Future.delayed(const Duration(milliseconds: 260));
+        await Future.delayed(const Duration(milliseconds: 220));
       }
     } catch (_) {}
 
