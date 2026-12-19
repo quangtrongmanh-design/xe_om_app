@@ -851,7 +851,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         ),
       ),
     );
-  }
 
     if (!_isAlertDialogShowing) {
       _isAlertDialogShowing = true;
