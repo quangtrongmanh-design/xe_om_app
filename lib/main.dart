@@ -1177,19 +1177,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                   ),
                 ),
               ),
-            const SizedBox(height: 14),
-            ContactActionRow(
-              phone: driver.phone,
-              zalo: driver.zalo,
-              facebook: driver.facebook,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showPassengerDetailSheet(WavingPassenger passenger) {
+           void _showPassengerDetailSheet(WavingPassenger passenger) {
     final distMeters =
         _metersBetween(_pickupLatLng, passenger.location).round();
     showModalBottomSheet(
@@ -1230,6 +1218,20 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Chỉ đường Google Maps',
+                  icon: const Icon(
+                    Icons.directions,
+                    color: Color(0xFFF57C00),
+                    size: 28,
+                  ),
+                  onPressed: () => _openGoogleMapsToPickup(
+                    ctx,
+                    lat: passenger.location.latitude,
+                    lng: passenger.location.longitude,
+                    label: passenger.name,
                   ),
                 ),
               ],
