@@ -58,9 +58,13 @@ Future<void> _initNotifications() async {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
 
+    await androidPlugin
+        ?.requestNotificationsPermission()
+        .timeout(const Duration(seconds: 4));
+
     final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
     final channel = AndroidNotificationChannel(
-      kRideChannelId,
+      '${kRideChannelId}_v2',
       'Thông báo cuốc xe mới',
       description: 'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
       importance: Importance.max,
@@ -73,13 +77,11 @@ Future<void> _initNotifications() async {
     await androidPlugin
         ?.createNotificationChannel(channel)
         .timeout(const Duration(seconds: 4));
-    await androidPlugin
-        ?.requestNotificationsPermission()
-        .timeout(const Duration(seconds: 4));
   } catch (_) {
     _notificationsReady = false;
   }
 }
+
 class UserProfile {
   final String name;
   final String phone;
@@ -794,23 +796,24 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       if (_notificationsReady) {
         final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
         final androidDetails = AndroidNotificationDetails(
-          kRideChannelId,
+          '${kRideChannelId}_v2',
           'Thông báo cuốc xe mới',
           channelDescription:
               'Báo chuông và rung mạnh khi có khách vẫy trong 7 km',
           importance: Importance.max,
-          priority: Priority.high,
+          priority: Priority.max,
           playSound: true,
           sound: const RawResourceAndroidNotificationSound('ride_alert'),
           enableVibration: true,
           vibrationPattern: vibrationPattern,
           fullScreenIntent: true,
-          category: AndroidNotificationCategory.call,
+          category: AndroidNotificationCategory.alarm,
           audioAttributesUsage: AudioAttributesUsage.alarm,
           ticker: 'Có khách mới vẫy xe!',
         );
+        final notifId = DateTime.now().millisecondsSinceEpoch.remainder(1000000000);
         await kLocalNotifications.show(
-          DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          notifId,
           'Có khách mới vẫy xe ($kmText)',
           '${p.name} • ${p.pickupAddress}'
               '${p.pickupNote.isNotEmpty ? ' (${p.pickupNote})' : ''}',
@@ -848,6 +851,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         ),
       ),
     );
+  }
 
     if (!_isAlertDialogShowing) {
       _isAlertDialogShowing = true;
