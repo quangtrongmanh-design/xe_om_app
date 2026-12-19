@@ -1705,7 +1705,7 @@ class _PlaceSearchSheet extends StatefulWidget {
 class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
   final _ctrl = TextEditingController();
   List<PlaceResult> _results = [];
-  bool _loading = false;
+ bool _loading = false;
   Timer? _debounce;
 
   static const List> _quickSuggestions = [
