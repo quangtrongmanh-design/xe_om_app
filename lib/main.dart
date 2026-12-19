@@ -1800,29 +1800,117 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
             )
           else
             SizedBox(
-              height: 220,
-              child: ListView.builder(
-                itemCount: _results.length,
-                itemBuilder: (ctx, i) {
-                  final item = _results[i];
-                  return ListTile(
-                    leading: const Icon(Icons.place),
-                    title: Text(item.displayName),
-                    onTap: () => Navigator.pop(ctx, item),
-                  );
-                },
-              ),
+            height: 220,
+            child: ListView.builder(
+              itemCount: _results.length,
+              itemBuilder: (ctx, i) {
+                final item = _results[i];
+                return ListTile(
+                  leading: const Icon(Icons.place),
+                  title: Text(item.displayName),
+                  onTap: () => Navigator.pop(ctx, item),
+                );
+              },
             ),
+          ),
         ],
       ),
     );
   }
 }
-const BottomNavigationBarItem(
-  icon: Icon(Icons.menu_book_outlined),
-  activeIcon: Icon(Icons.menu_book),
-  label: 'Hướng dẫn',
-),
+
+class _GuideTab extends StatelessWidget {
+  const _GuideTab();
+
+  static const String _qcPhone = '0819914199';
+
+  Future<void> _callQc(BuildContext context) async {
+    final uri = Uri.parse('tel:$_qcPhone');
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+        context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không mở được trình gọi: $_qcPhone')),
+      );
+    }
+  }
+
+  Future<void> _copyQc(BuildContext context) async {
+    await Clipboard.setData(const ClipboardData(text: _qcPhone));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã sao chép $_qcPhone')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          color: const Color(0xFFFFF3E0),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                const Icon(Icons.campaign, color: Color(0xFFF57C00), size: 32),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Liên hệ QC: $_qcPhone',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const Text('Hỗ trợ đặt quảng cáo & hợp tác hiển thị'),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Gọi $_qcPhone',
+                  onPressed: () => _callQc(context),
+                  icon: const Icon(Icons.call, color: Colors.green),
+                ),
+                IconButton(
+                  tooltip: 'Sao chép số',
+                  onPressed: () => _copyQc(context),
+                  icon: const Icon(Icons.copy),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Hướng dẫn sử dụng nhanh',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        const ListTile(
+          leading: Icon(Icons.notifications_active, color: Color(0xFFF57C00)),
+          title: Text('1. Bật thông báo & âm lượng vừa nghe'),
+          subtitle: Text(
+            'Cài đặt > Ứng dụng > Xe Ôm > Thông báo: bật kênh cuốc xe mới và giữ âm lượng chuông ở mức trung bình.',
+          ),
+        ),
+        const ListTile(
+          leading: Icon(Icons.battery_saver, color: Color(0xFFF57C00)),
+          title: Text('2. Tắt tiết kiệm pin cho app'),
+          subtitle: Text(
+            'Chọn Pin > Không hạn chế để không bị trễ rung khi có khách vẫy trong 7 km.',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _CenterInfoTab extends StatelessWidget {
   final String title;
   final String subtitle;
