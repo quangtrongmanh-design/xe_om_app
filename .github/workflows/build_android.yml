@@ -34,29 +34,29 @@ jobs:
           wc -l lib/main.dart
 
       - name: Patch _quickSuggestions in lib/main.dart
-        run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
+    run: |
+      python3 - <<'PY'
+      from pathlib import Path
 
-          p = Path("lib/main.dart")
-          lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
-          start = max(0, 1665)
-          end = min(len(lines), 1685)
-          print(f"Total lines: {len(lines)}")
-          for i in range(start, end):
-              print(f"{i+1}: {lines[i]}")
+      p = Path("lib/main.dart")
+      lines = p.read_text(encoding="utf-8", errors="ignore").splitlines()
 
-          text = "\n".join(lines)
-          new_text, count = re.subn(
-              r"static\s+const\s+List[^\n=]*_quickSuggestions\s*=\s*\[",
-              "static const List> _quickSuggestions = [",
-              text,
-          )
-          print("Regex replacements:", count)
-          if count > 0:
-              p.write_text(new_text + "\n", encoding="utf-8")
-          PY
+      lt = chr(60)
+      gt = chr(62)
+      target_type = f"List{lt}Map{lt}String, dynamic{gt}{gt}"
+      fixed_line = f"  static const {target_type} _quickSuggestions = ["
+
+      changed = 0
+      for idx, line in enumerate(lines):
+          if "_quickSuggestions = [" in line and "static const " in line:
+              lines[idx] = fixed_line
+              changed += 1
+
+      p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+      print("Changed count:", changed)
+      for i in range(1672, min(1680, len(lines))):
+          print(f"{i+1}: {lines[i]}")
+      PY
       - name: Analyze project
         run: flutter analyze
 
