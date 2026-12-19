@@ -564,7 +564,8 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
         onUpdateProfile: widget.onUpdateProfile,
         onLogout: widget.onLogout,
       ),
-    const _GuideTab(),];
+      const _GuideTab(),
+    ];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6F7F9),
