@@ -1121,7 +1121,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
   }
 
   void _showDriverDetailSheet(NearbyDriver driver) {
-    final distMeters = _metersBetween(_pickupLatLng, driver.location).round();
+final distMeters = _metersBetween(_pickupLatLng, driver.location).round();
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -1177,7 +1177,19 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
                   ),
                 ),
               ),
-           void _showPassengerDetailSheet(WavingPassenger passenger) {
+            const SizedBox(height: 12),
+            ContactActionRow(
+              phone: driver.phone,
+              zalo: driver.zalo,
+              facebook: driver.facebook,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPassengerDetailSheet(WavingPassenger passenger) {
     final distMeters =
         _metersBetween(_pickupLatLng, passenger.location).round();
     showModalBottomSheet(
@@ -1273,7 +1285,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
               'Bấm gọi lại để xác nhận đón khách:',
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
-           const SizedBox(height: 8),
+            const SizedBox(height: 8),
             ContactActionRow(
               phone: passenger.phone,
               zalo: passenger.zalo,
