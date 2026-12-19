@@ -33,6 +33,23 @@ jobs:
           rm -f .github/lib/main.dart
           wc -l lib/main.dart
 
+      - name: Patch _quickSuggestions in lib/main.dart
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("lib/main.dart")
+          txt = p.read_text(encoding="utf-8", errors="ignore")
+          old = "static const List> _quickSuggestions = ["
+          new = "static const List> _quickSuggestions = ["
+          if old in txt:
+              p.write_text(txt.replace(old, new), encoding="utf-8")
+              print("Patched _quickSuggestions OK")
+          else:
+              print("Pattern not found; printing lines 1668-1680")
+              lines = txt.splitlines()
+              for i in range(1667, min(1680, len(lines))):
+                  print(f"{i+1}: {lines[i]}")
+          PY
       - name: Analyze project
         run: flutter analyze
 
