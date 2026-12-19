@@ -564,7 +564,7 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
         onUpdateProfile: widget.onUpdateProfile,
         onLogout: widget.onLogout,
       ),
-    ];
+    const _GuideTab(),];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6F7F9),
@@ -596,12 +596,16 @@ class _XeOmMainScreenState extends State<XeOmMainScreen> {
             activeIcon: Icon(Icons.person),
             label: 'Tài khoản',
           ),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.menu_book_outlined),
+            activeIcon: Icon(Icons.menu_book),
+            label: 'Hướng dẫn',
+          ),
         ],
       ),
     );
   }
 }
-
 class _HomeBookingTab extends StatefulWidget {
   final UserProfile userProfile;
 
@@ -1813,7 +1817,11 @@ class _PlaceSearchSheetState extends State<_PlaceSearchSheet> {
     );
   }
 }
-
+const BottomNavigationBarItem(
+  icon: Icon(Icons.menu_book_outlined),
+  activeIcon: Icon(Icons.menu_book),
+  label: 'Hướng dẫn',
+),
 class _CenterInfoTab extends StatelessWidget {
   final String title;
   final String subtitle;
