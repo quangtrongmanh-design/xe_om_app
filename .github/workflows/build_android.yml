@@ -31,33 +31,7 @@ jobs:
       - name: Verify and patch lib/main.dart
         run: |
           rm -f .github/lib/main.dart
-          sed -i 's/activeThumbColor:/activeColor:/g' lib/main.dart
-          sed -i 's/separatorBuilder: (_, _)/separatorBuilder: (_, __)/g' lib/main.dart
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("lib/main.dart")
-          text = p.read_text(encoding="utf-8", errors="ignore")
-          marker = "class _AccountTab extends StatelessWidget"
-          idx = text.find(marker)
-          if idx != -1:
-              depth = 0
-              started = False
-              end_pos = None
-              for i, ch in enumerate(text[idx:], start=idx):
-                  if ch == "{":
-                      depth += 1
-                      started = True
-                  elif ch == "}":
-                      depth -= 1
-                      if started and depth == 0:
-                          end_pos = i + 1
-                          break
-              if end_pos is not None and end_pos < len(text):
-                  p.write_text(text[:end_pos].rstrip() + "\n", encoding="utf-8")
-                  print(f"Trimmed trailing lines after _AccountTab ({len(text) - end_pos} chars)")
-          PY
           wc -l lib/main.dart
-          nl -ba lib/main.dart | sed -n '1670,1690p' || true
 
       - name: Analyze project
         run: flutter analyze
