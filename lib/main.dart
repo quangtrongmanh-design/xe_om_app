@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -24,6 +25,27 @@ final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
 
 bool _notificationsReady = false;
+
+Future<void> _openGoogleMapsToPickup(
+  BuildContext context, {
+  required double lat,
+  required double lng,
+  String? label,
+}) async {
+  final uri = Uri.parse(
+    'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving',
+  );
+  if (!await launchUrl(uri, mode: LaunchMode.externalApplication) &&
+      context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Không mở được Google Maps${label != null ? ' ($label)' : ''}',
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> _initNotifications() async {
   try {
