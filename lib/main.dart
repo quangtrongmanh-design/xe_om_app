@@ -37,13 +37,16 @@ Future<void> _initNotifications() async {
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
 
-    const channel = AndroidNotificationChannel(
+    final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
+    final channel = AndroidNotificationChannel(
       kRideChannelId,
       'Thông báo cuốc xe mới',
       description: 'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
       importance: Importance.max,
       playSound: true,
+      sound: const RawResourceAndroidNotificationSound('ride_alert'),
       enableVibration: true,
+      vibrationPattern: vibrationPattern,
       audioAttributesUsage: AudioAttributesUsage.alarm,
     );
     await androidPlugin
@@ -56,7 +59,6 @@ Future<void> _initNotifications() async {
     _notificationsReady = false;
   }
 }
-
 class UserProfile {
   final String name;
   final String phone;
@@ -778,6 +780,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           importance: Importance.max,
           priority: Priority.high,
           playSound: true,
+          sound: const RawResourceAndroidNotificationSound('ride_alert'),
           enableVibration: true,
           vibrationPattern: vibrationPattern,
           fullScreenIntent: true,
