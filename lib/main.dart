@@ -1881,6 +1881,89 @@ class _GuideTab extends StatelessWidget {
     }
   }
 
+  void _openPreview(BuildContext context, String title, String assetPath) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Image.asset(
+                    assetPath,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => const Center(
+                      child: Text(
+                        'Không tải được ảnh hướng dẫn',
+                        style: TextStyle(color: Colors.white70),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _guideCard(
+    BuildContext context, {
+    required String title,
+    required String assetPath,
+  }) {
+    return GestureDetector(
+      onTap: () => _openPreview(context, title, assetPath),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Image.asset(
+              assetPath,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Thiếu file ảnh trong assets/')),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                '$title • Chạm để phóng to',
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -1925,57 +2008,18 @@ class _GuideTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        const Text(
-          'Hướng dẫn sử dụng nhanh',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        _guideCard(
+          context,
+          title: 'Hướng dẫn khách đặt xe',
+          assetPath: 'assets/guide_passenger.png',
         ),
-        const SizedBox(height: 8),
-        const ListTile(
-          leading: Icon(Icons.notifications_active, color: Color(0xFFF57C00)),
-          title: Text('1. Bật thông báo & âm lượng vừa nghe'),
-          subtitle: Text(
-            'Cài đặt > Ứng dụng > Xe Ôm > Thông báo: bật kênh cuốc xe mới và giữ âm lượng chuông ở mức trung bình.',
-          ),
-        ),
-        const ListTile(
-          leading: Icon(Icons.battery_saver, color: Color(0xFFF57C00)),
-          title: Text('2. Tắt tiết kiệm pin cho app'),
-          subtitle: Text(
-            'Chọn Pin > Không hạn chế để không bị trễ rung khi có khách vẫy trong 7 km.',
-          ),
+        const SizedBox(height: 12),
+        _guideCard(
+          context,
+          title: 'Hướng dẫn tài xế nhận cuốc',
+          assetPath: 'assets/guide_driver.png',
         ),
       ],
-    );
-  }
-}
-
-class _CenterInfoTab extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  const _CenterInfoTab({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 56, color: Colors.grey.shade500),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: TextStyle(color: Colors.grey.shade600)),
-        ],
-      ),
     );
   }
 }
