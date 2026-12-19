@@ -18,7 +18,7 @@ const int kPricePerKm = 8000;
 const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 const int kWaveDurationSeconds = 5 * 60;
-const String kRideChannelId = 'xe_om_new_ride_v3';
+const String kRideChannelId = 'xe_om_new_ride_v5';
 
 final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
