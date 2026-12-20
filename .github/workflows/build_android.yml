@@ -57,6 +57,21 @@ jobs:
               print(f"{i+1}: {lines[i]}")
           PY
 
+      - name: Configure release signing
+        env:
+          XEOM_KEYSTORE_BASE64: ${{ secrets.XEOM_KEYSTORE_BASE64 }}
+          XEOM_STORE_PASSWORD: ${{ secrets.XEOM_STORE_PASSWORD }}
+          XEOM_KEY_PASSWORD: ${{ secrets.XEOM_KEY_PASSWORD }}
+          XEOM_KEY_ALIAS: ${{ secrets.XEOM_KEY_ALIAS }}
+        run: |
+          echo "$XEOM_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > android/app/xeom-upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storePassword=$XEOM_STORE_PASSWORD
+          keyPassword=$XEOM_KEY_PASSWORD
+          keyAlias=$XEOM_KEY_ALIAS
+          storeFile=xeom-upload-keystore.jks
+          EOF
+
       - name: Analyze project
         run: flutter analyze
 
