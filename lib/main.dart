@@ -839,14 +839,12 @@ Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
       );
       await player.setVolume(1.0);
       await player.play(AssetSource('sounds/ride_alert.mp3'));
-      unawaited(
-        player.onPlayerComplete.first
-            .timeout(
-              const Duration(seconds: 20),
-              onTimeout: () => PlayerState.completed,
-            )
-            .whenComplete(player.dispose),
-      );
+      player.onPlayerComplete.first
+          .timeout(
+            const Duration(seconds: 20),
+            onTimeout: () => PlayerState.completed,
+          )
+          .whenComplete(player.dispose);
 
       for (int i = 0; i < 6; i++) {
         await SystemSound.play(SystemSoundType.alert);
@@ -918,27 +916,6 @@ Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
       _isAlertDialogShowing = false;
     }
   }
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Để sau'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () {
-                Navigator.pop(ctx);
-                _showPassengerDetailSheet(p);
-              },
-              child: const Text('Xem & Gọi'),
-            ),
-          ],
-        ),
-      );
-      _isAlertDialogShowing = false;
-    }
-  }
-
   bool _isWaveExpired() {
     if (_waveStartedAt == null) return false;
     return DateTime.now().difference(_waveStartedAt!).inSeconds >=
