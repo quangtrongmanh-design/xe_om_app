@@ -54,7 +54,7 @@ Future<void> _initNotifications() async {
         .timeout(const Duration(seconds: 4));
     _notificationsReady = ok ?? true;
 
-    final androidPlugin = kLocalNotifications
+   final androidPlugin = kLocalNotifications
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
 
@@ -64,7 +64,7 @@ Future<void> _initNotifications() async {
 
     final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
     final channel = AndroidNotificationChannel(
-      '${kRideChannelId}_v2',
+      kRideChannelId,
       'Thông báo cuốc xe mới',
       description: 'Báo chuông và nổ thông báo khi có khách vẫy trong 7 km',
       importance: Importance.max,
@@ -796,7 +796,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       if (_notificationsReady) {
         final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
         final androidDetails = AndroidNotificationDetails(
-          '${kRideChannelId}_v2',
+          kRideChannelId,
           'Thông báo cuốc xe mới',
           channelDescription:
               'Báo chuông và rung mạnh khi có khách vẫy trong 7 km',
