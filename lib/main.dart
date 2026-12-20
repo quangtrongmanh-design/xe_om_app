@@ -753,24 +753,23 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         await LiveSyncService.removeDriver(widget.userProfile.phone);
       }
       final passengers = await LiveSyncService.fetchWavingPassengers();
-      if (mounted) {
-        final activePhones = passengers.map((e) => e.phone).toSet();
-        _alertedPassengerPhones.removeWhere((ph) => !activePhones.contains(ph));
+      if (!mounted) return;
 
-        if (_driverOnline) {
-          for (final p in passengers) {
-            if (_alertedPassengerPhones.contains(p.phone)) continue;
-            final dist = _metersBetween(_pickupLatLng, p.location).round();
-            if (dist <= _alertRadiusMeters && p.phone.trim().isNotEmpty) {
-              _alertedPassengerPhones.add(p.phone);
-              unawaited(_playTengTengAlert(p, dist));
-            }
+      final activePhones = passengers.map((e) => e.phone).toSet();
+      _alertedPassengerPhones.removeWhere((ph) => !activePhones.contains(ph));
+
+      if (_driverOnline) {
+        for (final p in passengers) {
+          final phone = p.phone.trim();
+          if (phone.isEmpty || _alertedPassengerPhones.contains(phone)) continue;
+          final dist = _metersBetween(_pickupLatLng, p.location).round();
+          if (dist <= _alertRadiusMeters) {
+            _alertedPassengerPhones.add(phone);
+            unawaited(_playTengTengAlert(p, dist));
           }
         }
-        if (mounted) {
-          setState(() => _wavingPassengers = passengers);
-        }
       }
+      setState(() => _wavingPassengers = passengers);
     } else {
       if (_isWaving) {
         if (_isWaveExpired()) {
@@ -785,6 +784,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       }
     }
   }
+
   Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
     final kmText = distMeters >= 1000
         ? '${(distMeters / 1000).toStringAsFixed(1)} km'
@@ -795,7 +795,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
         await _initNotifications();
       }
       if (_notificationsReady) {
-        final vibrationPattern = Int64List.fromList([0, 600, 200, 600, 200, 800]);
+        final vibrationPattern =
+            Int64List.fromList([0, 600, 200, 600, 200, 800]);
         final androidDetails = AndroidNotificationDetails(
           kRideChannelId,
           'Thông báo cuốc xe mới',
@@ -812,7 +813,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           audioAttributesUsage: AudioAttributesUsage.alarm,
           ticker: 'Có khách mới vẫy xe!',
         );
-        final notifId = DateTime.now().millisecondsSinceEpoch.remainder(1000000000);
+        final notifId =
+            DateTime.now().millisecondsSinceEpoch.remainder(1000000000);
         await kLocalNotifications.show(
           notifId,
           'Có khách mới vẫy xe ($kmText)',
@@ -821,6 +823,8 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           NotificationDetails(android: androidDetails),
         );
       }
+    } catch (_) {}
+  }
       for (int i = 0; i < 6; i++) {
         await SystemSound.play(SystemSoundType.alert);
         await HapticFeedback.heavyImpact();
