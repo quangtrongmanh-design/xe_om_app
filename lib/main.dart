@@ -761,13 +761,15 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           for (final p in passengers) {
             if (_alertedPassengerPhones.contains(p.phone)) continue;
             final dist = _metersBetween(_pickupLatLng, p.location).round();
-            if (dist <= _alertRadiusMeters) {
+            if (dist <= _alertRadiusMeters && p.phone.trim().isNotEmpty) {
               _alertedPassengerPhones.add(p.phone);
               unawaited(_playTengTengAlert(p, dist));
             }
           }
         }
-        setState(() => _wavingPassengers = passengers);
+        if (mounted) {
+          setState(() => _wavingPassengers = passengers);
+        }
       }
     } else {
       if (_isWaving) {
@@ -783,7 +785,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       }
     }
   }
-
   Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
     final kmText = distMeters >= 1000
         ? '${(distMeters / 1000).toStringAsFixed(1)} km'
