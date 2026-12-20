@@ -916,26 +916,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       _isAlertDialogShowing = false;
     }
   }
-
-      for (int i = 0; i < 6; i++) {
-        await SystemSound.play(SystemSoundType.alert);
-        await HapticFeedback.heavyImpact();
-        await Future.delayed(const Duration(milliseconds: 140));
-        await HapticFeedback.vibrate();
-        await Future.delayed(const Duration(milliseconds: 220));
-      }
-    } catch (_) {}
-
-    if (!mounted) return;
-    _bubbleHideTimer?.cancel();
-    setState(() {
-      _bubblePassenger = p;
-      _bubbleDistMeters = distMeters;
-    });
-    _bubbleHideTimer = Timer(const Duration(seconds: 12), () {
-      if (mounted) setState(() => _bubblePassenger = null);
-    });
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFFF57C00),
