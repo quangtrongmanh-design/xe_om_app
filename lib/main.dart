@@ -1,3 +1,4 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -18,7 +19,7 @@ const int kPricePerKm = 8000;
 const String kFirebaseDatabaseUrl =
     'https://xe-om-app-default-rtdb.asia-southeast1.firebasedatabase.app';
 const int kWaveDurationSeconds = 5 * 60;
-const String kRideChannelId = 'xe_om_new_ride_v5';
+const String kRideChannelId = 'xe_om_new_ride_v6';
 
 final FlutterLocalNotificationsPlugin kLocalNotifications =
     FlutterLocalNotificationsPlugin();
@@ -823,6 +824,98 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
           NotificationDetails(android: androidDetails),
         );
       }
+
+      final player = AudioPlayer();
+      await player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: true,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.alarm,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      );
+      await player.setVolume(1.0);
+      await player.play(AssetSource('sounds/ride_alert.mp3'));
+      unawaited(
+        player.onPlayerComplete.first.timeout(
+          const Duration(seconds: 20),
+          onTimeout: () {},
+        ).whenComplete(player.dispose),
+      );
+
+      for (int i = 0; i < 6; i++) {
+        await SystemSound.play(SystemSoundType.alert);
+        await HapticFeedback.heavyImpact();
+        await Future.delayed(const Duration(milliseconds: 140));
+        await HapticFeedback.vibrate();
+        await Future.delayed(const Duration(milliseconds: 220));
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    _bubbleHideTimer?.cancel();
+    setState(() {
+      _bubblePassenger = p;
+      _bubbleDistMeters = distMeters;
+    });
+    _bubbleHideTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted) setState(() => _bubblePassenger = null);
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFF57C00),
+        duration: const Duration(seconds: 6),
+        content: Text('TENG TENG! Khách mới cách $kmText: ${p.name}'),
+        action: SnackBarAction(
+          label: 'ĐÓN',
+          textColor: Colors.white,
+          onPressed: () => _showPassengerDetailSheet(p),
+        ),
+      ),
+    );
+
+    if (!_isAlertDialogShowing) {
+      _isAlertDialogShowing = true;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.notifications_active, color: Color(0xFFF57C00)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Có khách vẫy trong 7 km!')),
+            ],
+          ),
+          content: Text(
+            '${p.name} • Cách $kmText\nĐiểm đón: ${p.pickupAddress}'
+            '${p.pickupNote.isNotEmpty ? '\nGhi chú: ${p.pickupNote}' : ''}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Để sau'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _showPassengerDetailSheet(p);
+              },
+              child: const Text('Xem & Gọi'),
+            ),
+          ],
+        ),
+      );
+      _isAlertDialogShowing = false;
+    }
+  }
 
       for (int i = 0; i < 6; i++) {
         await SystemSound.play(SystemSoundType.alert);
