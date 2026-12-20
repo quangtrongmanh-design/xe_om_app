@@ -786,7 +786,7 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
     }
   }
 
-  Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
+Future<void> _playTengTengAlert(WavingPassenger p, int distMeters) async {
     final kmText = distMeters >= 1000
         ? '${(distMeters / 1000).toStringAsFixed(1)} km'
         : '$distMeters m';
@@ -840,10 +840,12 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       await player.setVolume(1.0);
       await player.play(AssetSource('sounds/ride_alert.mp3'));
       unawaited(
-        player.onPlayerComplete.first.timeout(
-          const Duration(seconds: 20),
-          onTimeout: () {},
-        ).whenComplete(player.dispose),
+        player.onPlayerComplete.first
+            .timeout(
+              const Duration(seconds: 20),
+              onTimeout: () => PlayerState.completed,
+            )
+            .whenComplete(player.dispose),
       );
 
       for (int i = 0; i < 6; i++) {
@@ -916,37 +918,6 @@ class _HomeBookingTabState extends State<_HomeBookingTab> {
       _isAlertDialogShowing = false;
     }
   }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: const Color(0xFFF57C00),
-        duration: const Duration(seconds: 6),
-        content: Text('TENG TENG! Khách mới cách $kmText: ${p.name}'),
-        action: SnackBarAction(
-          label: 'ĐÓN',
-          textColor: Colors.white,
-          onPressed: () => _showPassengerDetailSheet(p),
-        ),
-      ),
-    );
-
-    if (!_isAlertDialogShowing) {
-      _isAlertDialogShowing = true;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.notifications_active, color: Color(0xFFF57C00)),
-              SizedBox(width: 8),
-              Expanded(child: Text('Có khách vẫy trong 7 km!')),
-            ],
-          ),
-          content: Text(
-            '${p.name} • Cách $kmText\nĐiểm đón: ${p.pickupAddress}'
-            '${p.pickupNote.isNotEmpty ? '\nGhi chú: ${p.pickupNote}' : ''}',
-          ),
-          actions: [
-            TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: const Text('Để sau'),
             ),
